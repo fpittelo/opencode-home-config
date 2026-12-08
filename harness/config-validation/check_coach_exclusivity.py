@@ -54,6 +54,18 @@ and consuming the `coach:latest` promotion tag (#107) — a regression here is
 invisible to every permission check while leaving the athlete with zero (or
 duplicate) Coach servers.
 
+The GITHUB_SECURITY server flags are pinned from the same parsed `mcp` object
+(#252 / MADR-0011 C8 — machine-implemented here after the 2026-12-08 audit):
+the server exists and is enabled, its binary basename is exactly
+``github-mcp-server``, it carries exactly one ``--toolsets=`` argument whose
+comma-split value as a SET equals code_security/secret_protection/dependabot
+(set equality — a reordered value passes; extra, dropped or duplicate entries
+fail), and it carries ``--read-only``. The exact-set pin subsumes C8's
+``projects``/``discussions``/``all`` ban. `--read-only` is currently
+redundant (all six v2.2.0 tools are read-only by construction) but becomes
+load-bearing at the v2.3.0 pin bump, where upstream adds alert-write tools
+(upstream #3887/#3888/#3889).
+
 Usage: check_coach_exclusivity.py [REPO_ROOT]
 """
 from __future__ import annotations
@@ -176,6 +188,73 @@ def check_global_baseline(root: Path, failures: list[str]) -> None:
                 f"{rel}: mcp 'COACH_MAIN' image ref must end in 'coach:latest' "
                 f"(#107 image policy, #500); found {command!r}"
             )
+    # #252/MADR-0011 C8: the GITHUB_SECURITY flag/toolset pin (2026-12-08
+    # audit — the accepted ADR's flag-validation clause had no machine check).
+    check_github_security_server(mcp, rel, failures)
+
+
+# #252 / MADR-0011 C8 (2026-12-08 audit): the GITHUB_SECURITY server flags are
+# part of the invariant. The exact toolset set subsumes C8's ban on the broad
+# `projects`/`discussions`/`all` toolsets.
+GITHUB_SECURITY_BINARY = "github-mcp-server"
+GITHUB_SECURITY_TOOLSETS = frozenset(
+    {"code_security", "secret_protection", "dependabot"}
+)
+
+
+def check_github_security_server(mcp: dict, rel: Path, failures: list[str]) -> None:
+    """Pin the GITHUB_SECURITY command flags (#252 / MADR-0011 C8)."""
+    server = mcp.get("GITHUB_SECURITY")
+    if not isinstance(server, dict):
+        failures.append(
+            f"{rel}: mcp 'GITHUB_SECURITY' must exist (#252/MADR-0011 C8, "
+            f"security-alert triage server; audit 2026-12-08)"
+        )
+        return
+    if server.get("enabled") is not True:
+        failures.append(
+            f"{rel}: mcp 'GITHUB_SECURITY' must be enabled: true — otherwise "
+            f"the security-alert surface is silently absent "
+            f"(#252/MADR-0011 C8; audit 2026-12-08)"
+        )
+    command = server.get("command")
+    if not isinstance(command, list):
+        failures.append(
+            f"{rel}: mcp 'GITHUB_SECURITY' command must be a list "
+            f"(#252/MADR-0011 C8; audit 2026-12-08)"
+        )
+        return
+    args = [arg for arg in command if isinstance(arg, str)]
+    if not any(Path(arg).name == GITHUB_SECURITY_BINARY for arg in args):
+        failures.append(
+            f"{rel}: mcp 'GITHUB_SECURITY' command must invoke a binary named "
+            f"'{GITHUB_SECURITY_BINARY}' (basename check — plain endswith "
+            f"accepts look-alikes; #252/MADR-0011 C8; audit 2026-12-08); "
+            f"found {command!r}"
+        )
+    toolsets = [arg for arg in args if arg.startswith("--toolsets=")]
+    if len(toolsets) != 1:
+        failures.append(
+            f"{rel}: mcp 'GITHUB_SECURITY' must carry exactly one "
+            f"'--toolsets=<csv>' argument (#252/MADR-0011 C8; audit "
+            f"2026-12-08); found {toolsets!r}"
+        )
+    else:
+        entries = toolsets[0].split("=", 1)[1].split(",")
+        if sorted(entries) != sorted(GITHUB_SECURITY_TOOLSETS):
+            failures.append(
+                f"{rel}: mcp 'GITHUB_SECURITY' --toolsets must be exactly "
+                f"{','.join(sorted(GITHUB_SECURITY_TOOLSETS))} (set equality; "
+                f"no extra, dropped or duplicate entry — the set pin subsumes "
+                f"the projects/discussions/all ban, #252/MADR-0011 C8; audit "
+                f"2026-12-08); found {toolsets[0]!r}"
+            )
+    if "--read-only" not in args:
+        failures.append(
+            f"{rel}: mcp 'GITHUB_SECURITY' must carry '--read-only' "
+            f"(#252/MADR-0011 C8 — load-bearing from the v2.3.0 pin, upstream "
+            f"#3887/#3888/#3889; audit 2026-12-08); found {command!r}"
+        )
 
 
 def agent_rules(agent: Path, key_re: re.Pattern[str]) -> dict[str, str]:
@@ -273,7 +352,8 @@ def main(argv: list[str]) -> int:
         f"{agent_count} agent spec(s) verified — COACH_* is @coach-only "
         f"(#150, single COACH_MAIN server #500), BROWSER_* is "
         f"@developer/@devops-only (#207), "
-        f"GITHUB_SECURITY_* is @cyber-security-only (#252, MADR-0011), "
+        f"GITHUB_SECURITY_* is @cyber-security-only (#252, MADR-0011, server "
+        f"flags/toolsets pinned per C8), "
         f"openrouter_* is @architect/@coach-only and GITHUB_CODE_REVIEWER_* "
         f"is @code-reviewer-only (#365, MADR-0008); the GITHUB_ACTIONS and "
         f"GITHUB_PROJECTS namespaces retired with their servers "
