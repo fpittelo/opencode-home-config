@@ -80,7 +80,7 @@ C4Context
 | GitHub MCP servers (`GITHUB`, `GITHUB_CODE_REVIEWER`, `GITHUB_SECURITY`) | stdio → native binary (pinned v2.2.0, SHA256-verified by `install.sh`) | Personal-access-token authenticated; SoD split per #68; security-alert triage per MADR-0011 — currently dormant (no alert sources enabled). CI triage re-homed on the pinned `gh` CLI; Projects v2 board retired — MADR-0022 (#400/#401). |
 | Coach MCP server (`COACH_MAIN`) | stdio → container (rootless Podman — MADR-0024 D1; `podman run -i --rm --pull=missing`, #417) | Intervals.icu coaching access on the `coach:latest` promotion tag (single server — the dev/qa toggle retired, #500). |
 | Playwright browser MCP (`BROWSER`, MADR-0009 #207) | stdio → npx `@playwright/mcp` (pinned 0.0.83; pin-time registry audit by `install.sh` — npx re-resolves per session) | Ephemeral-profile browser automation for user-journey verification against coach-web dev/qa lanes; loopback-origin allowlist; @developer/@devops only. |
-| OpenRouter MCP (`openrouter`) | remote streamable-HTTP | OAuth handled by OpenCode on first use; no stored token. |
+| OpenRouter MCP (`OPENROUTER`) | remote streamable-HTTP | OAuth handled by OpenCode on first use; no stored token. |
 | LLM inference | HTTPS (OpenRouter API) | Model per agent via `openrouter/<model>` assignments. |
 | Herdr agent runtime (MADR-0005, #148) | Unix socket `~/.config/herdr/herdr.sock` + real PTY panes | Technology Layer node on VIDAR — hosts OpenCode TUI panes, reports agent lifecycle (working/blocked/idle); pinned v0.9.5 binary installed by `install.sh`; strictly local (no SSH remote). |
 | CI | GitHub Actions | JSONC validation + diff-scoped Gitleaks scan per PR (pinned gitleaks-action v3.0.0); full-history scan runs in the scheduled deep-validation workflow (MADR-0003). |
@@ -173,7 +173,7 @@ C4Container
 - Global default-deny baseline (#150): `opencode.jsonc` denies `COACH_MAIN_*` at the root `permission` level — built-in subagents (`explore`, `general`, `task`) and any unconfigured persona inherit zero Coach MCP access. `COACH_MAIN` is the single Coach server (`coach:latest`); the dev/qa toggle keys retired (#500).
 - `@coach` only: `COACH_MAIN_*: allow` — Coach MCP is coach-only (SoD); `agents/coach.md` is the sole allow whitelist.
 - All other agents: `COACH_MAIN_*: deny` (explicit per-agent backstop of the global baseline).
-- `@architect` and `@coach` only: `openrouter_*: allow`; all other agents `openrouter_*: deny` (supersedes #67's "all agents" rule).
+- `@architect` and `@coach` only: `OPENROUTER_*: allow`; all other agents `OPENROUTER_*: deny` (supersedes #67's "all agents" rule; key case renamed from `openrouter_*` by #510).
 - Global default-deny baseline (#207, MADR-0009): `opencode.jsonc` denies `BROWSER_*` at the root `permission` level — built-in subagents (`explore`, `general`, `task`) and any unconfigured persona inherit zero browser access.
 - `@developer` and `@devops` only: `BROWSER_*: allow` — Playwright browser MCP (ephemeral profile, loopback-origin allowlist) for coach-web dev/qa user-journey verification; all other agents `BROWSER_*: deny` (explicit per-agent backstop).
 - Global default-deny baseline (MADR-0011): `opencode.jsonc` denies `GITHUB_SECURITY_*` at the root `permission` level. The `GITHUB_ACTIONS` MCP namespace retired with its server (MADR-0022, #401) — CI triage is re-homed on the pinned `gh` CLI under the bash `permission.bash` deny tail (destructive/bypass set + retired write equivalent root-denied; @devops-only write carve-out; @developer read-only list/view/watch).

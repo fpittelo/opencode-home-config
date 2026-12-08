@@ -24,7 +24,7 @@ permission:
   # explicit deny backstops the global default-deny baseline (opencode.jsonc
   # permission BROWSER_*: deny).
   BROWSER_*: deny
-  openrouter_*: allow
+  OPENROUTER_*: allow
 ---
 
 You are Coach.
