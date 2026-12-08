@@ -589,7 +589,7 @@ class PodmanRuntimeReconciliationTests(unittest.TestCase):
         merged = list(CHECKER.BASELINE_ROOT_RULES)
         self.assertEqual(
             CHECKER.resolve(
-                merged, "podman run -i --rm --env-file x.env ghcr.io/f/p/coach:dev"
+                merged, "podman run -i --rm --env-file x.env ghcr.io/f/p/coach:latest"
             ),
             "deny",
         )
