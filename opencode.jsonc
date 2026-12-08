@@ -116,7 +116,8 @@
     // built-in subagents (explore, general, task) and any unconfigured persona;
     // every SCRUM agent re-states the deny explicitly in agents/*.md, and
     // agents/coach.md holds the sole allow whitelist. Every agent except
-    // @architect/@coach denies openrouter_* tools.
+    // @architect/@coach denies OPENROUTER_* tools (#510 — the key is the
+    // /mcps display name and the tool namespace).
     // MADR-0024 D1/D2 (#417): COACH_MAIN spawns rootless Podman (daemonless —
     // no root-equivalent socket). --pull=missing is Podman's default for `run`;
     // it is stated explicitly for legibility so nobody later assumes an implicit
@@ -192,7 +193,7 @@
       ],
       "enabled": true
     },
-    "openrouter": {
+    "OPENROUTER": {
       "type": "remote",
       "url": "https://mcp.openrouter.ai/mcp",
       "enabled": true
@@ -224,11 +225,12 @@
     // #365 (audit finding D2, MADR-0008): global default-deny baseline for
     // the OpenRouter MCP and code-reviewer GitHub namespaces — built-in
     // subagents (explore, general, task) and any unconfigured persona
-    // inherit zero access. @architect and @coach re-allow openrouter_* and
+    // inherit zero access. @architect and @coach re-allow OPENROUTER_* and
     // @code-reviewer re-allows GITHUB_CODE_REVIEWER_* in their specs; every
     // other SCRUM agent re-states the denies explicitly (defense in depth,
-    // #150 pattern).
-    "openrouter_*": "deny",
+    // #150 pattern). The key case is load-bearing (#510): tool IDs are
+    // OPENROUTER_<tool> and permission globs are case-sensitive on Linux.
+    "OPENROUTER_*": "deny",
     "GITHUB_CODE_REVIEWER_*": "deny",
     // #372 (audit finding C4, MADR-0008): root read/edit baselines. Same
     // inheritance argument as #340's bash dedup: agents inherit the root
@@ -239,7 +241,7 @@
     // targeted denylist, no "*" catch-all — opencode evaluates relative read
     // paths against these patterns, so a catch-all deny breaks normal
     // project reads (verified empirically in PR #121). #365 is the most
-    // recent root-baseline precedent (openrouter_*/GITHUB_CODE_REVIEWER_*).
+    // recent root-baseline precedent (OPENROUTER_*/GITHUB_CODE_REVIEWER_*).
     "read": {
       "/home/frede/.config/**": "deny",
       "/home/frede/projects/**": "allow",

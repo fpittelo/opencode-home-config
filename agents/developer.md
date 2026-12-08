@@ -25,14 +25,14 @@ permission:
   GITHUB_SECURITY_*: deny
   # 108/#150: Coach MCP is @coach-only (SoD) — these explicit denies backstop the
   # global default-deny baseline (opencode.jsonc permission COACH_*_*: deny);
-  # openrouter MCP is @architect/@coach-only.
+  # OPENROUTER MCP is @architect/@coach-only.
   COACH_MAIN_*: deny
   # 207 (MADR-0009): Playwright browser MCP — @developer browses coach-web
   # dev/qa lanes for user-journey verification during TDD; this allow
   # backstops the global default-deny baseline (opencode.jsonc permission
   # BROWSER_*: deny).
   BROWSER_*: allow
-  openrouter_*: deny
+  OPENROUTER_*: deny
 ---
 
 You are the Developer on the **HOME SCRUM Team** for the personal software projects and agentic ecosystem of **Frederic Pitteloud (@fpittelo)**.

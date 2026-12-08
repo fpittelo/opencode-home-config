@@ -16,8 +16,10 @@ designated whitelist agents:
                     (#207 AC3, MADR-0009)
   GITHUB_SECURITY_* key GITHUB_SECURITY_*, allow only cyber-security.md
                     (#252, MADR-0011 C2)
-  openrouter_*      key openrouter_*, allow only architect.md + coach.md
-                    (#365, MADR-0008 — audit finding D2)
+  openrouter_*      key OPENROUTER_*, allow only architect.md + coach.md
+                    (#365, MADR-0008 — audit finding D2; key case renamed
+                    from openrouter_* by #510 — the key IS the /mcps display
+                    name and the tool namespace, case-sensitive on Linux)
   GITHUB_CODE_REVIEWER_* key GITHUB_CODE_REVIEWER_*, allow only
                     code-reviewer.md (#365, MADR-0008 — audit finding D2)
 
@@ -77,8 +79,8 @@ NAMESPACE_CASES = {
         ("GITHUB_SECURITY_*",),
         ("cyber-security.md",),
     ),
-    "openrouter": (
-        ("openrouter_*",),
+    "OPENROUTER": (
+        ("OPENROUTER_*",),
         ("architect.md", "coach.md"),
     ),
     "GITHUB_CODE_REVIEWER": (
@@ -159,6 +161,12 @@ def valid_mcp() -> dict[str, object]:
             "environment": {
                 "GITHUB_PERSONAL_ACCESS_TOKEN": "{env:GITHUB_PERSONAL_ACCESS_TOKEN}"
             },
+            "enabled": True,
+        },
+        # #510: the key IS the /mcps display name and the tool namespace.
+        "OPENROUTER": {
+            "type": "remote",
+            "url": "https://mcp.openrouter.ai/mcp",
             "enabled": True,
         },
     }
@@ -554,6 +562,32 @@ class GitHubSecurityFlagPinTests(GateTestCase):
             0,
             f"expected exit 0, got {proc.returncode}:\n{proc.stdout}{proc.stderr}",
         )
+
+
+class OpenRouterServerKeyTests(GateTestCase):
+    """#510: the MCP server key is OPENROUTER (display name == config key).
+
+    Tool IDs are namespaced by the key and permission globs are
+    case-sensitive on Linux, so the key is load-bearing, not cosmetic.
+    """
+
+    def test_openrouter_server_present_passes(self) -> None:
+        proc = run_checker(build_repo(valid_permission(), {}, mcp=valid_mcp()))
+        self.assertEqual(
+            proc.returncode,
+            0,
+            f"expected exit 0, got {proc.returncode}:\n{proc.stdout}{proc.stderr}",
+        )
+
+    def test_openrouter_server_missing_or_lowercase_fails(self) -> None:
+        for mutation in ("missing", "lowercase"):
+            with self.subTest(mutation=mutation):
+                mcp = valid_mcp()
+                server = mcp.pop("OPENROUTER")
+                if mutation == "lowercase":
+                    mcp["openrouter"] = server
+                proc = run_checker(build_repo(valid_permission(), {}, mcp=mcp))
+                self.assert_gate_fails(proc, "OPENROUTER", "#510")
 
 
 class RealRepositoryTests(unittest.TestCase):

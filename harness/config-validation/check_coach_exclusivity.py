@@ -24,7 +24,7 @@ code-reviewer GitHub namespaces — audit finding D2):
   COACH_*             COACH_MAIN_*                coach.md
   BROWSER_*           BROWSER_*                   developer.md, devops.md
   GITHUB_SECURITY_*   GITHUB_SECURITY_*           cyber-security.md
-  openrouter_*        openrouter_*                architect.md, coach.md
+  OPENROUTER_*        OPENROUTER_*                architect.md, coach.md
   GITHUB_CODE_REVIEWER_*  GITHUB_CODE_REVIEWER_*  code-reviewer.md
   ==================  ==========================  ============================
 
@@ -66,6 +66,11 @@ redundant (all six v2.2.0 tools are read-only by construction) but becomes
 load-bearing at the v2.3.0 pin bump, where upstream adds alert-write tools
 (upstream #3887/#3888/#3889).
 
+The OpenRouter MCP server key is pinned to `OPENROUTER` (#510): the key is
+the `/mcps` display name and the tool namespace, and permission globs are
+case-sensitive on Linux — a silent lowercase revert would re-open the
+billing/spend namespace to five agents.
+
 Usage: check_coach_exclusivity.py [REPO_ROOT]
 """
 from __future__ import annotations
@@ -105,8 +110,8 @@ NAMESPACE_POLICIES = {
     # @architect/@coach-only (model selection/evals) and the code-reviewer
     # GitHub namespace is @code-reviewer-only (SoD — approvals under the
     # separate @devfpittelo identity); every other agent denies both.
-    "openrouter": {
-        "keys": ("openrouter_*",),
+    "OPENROUTER": {
+        "keys": ("OPENROUTER_*",),
         "allow_agents": frozenset({"architect.md", "coach.md"}),
         "provenance": "#365 (MADR-0008)",
     },
@@ -191,6 +196,14 @@ def check_global_baseline(root: Path, failures: list[str]) -> None:
     # #252/MADR-0011 C8: the GITHUB_SECURITY flag/toolset pin (2026-12-08
     # audit — the accepted ADR's flag-validation clause had no machine check).
     check_github_security_server(mcp, rel, failures)
+    # #510: the OpenRouter server key is the /mcps display name AND the tool
+    # namespace — a lowercase revert silently stops matching the deny baseline.
+    if "OPENROUTER" not in mcp:
+        failures.append(
+            f"{rel}: mcp 'OPENROUTER' server must exist — the key is the "
+            f"/mcps display name and the tool namespace (#510); found "
+            f"{sorted(mcp)}"
+        )
 
 
 # #252 / MADR-0011 C8 (2026-12-08 audit): the GITHUB_SECURITY server flags are
@@ -354,7 +367,7 @@ def main(argv: list[str]) -> int:
         f"@developer/@devops-only (#207), "
         f"GITHUB_SECURITY_* is @cyber-security-only (#252, MADR-0011, server "
         f"flags/toolsets pinned per C8), "
-        f"openrouter_* is @architect/@coach-only and GITHUB_CODE_REVIEWER_* "
+        f"OPENROUTER_* is @architect/@coach-only and GITHUB_CODE_REVIEWER_* "
         f"is @code-reviewer-only (#365, MADR-0008); the GITHUB_ACTIONS and "
         f"GITHUB_PROJECTS namespaces retired with their servers "
         f"(MADR-0022, #401 / #400)"

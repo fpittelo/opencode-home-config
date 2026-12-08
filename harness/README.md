@@ -259,7 +259,7 @@ The split is machine-pinned by `harness/config-validation/test_config_gate_tiers
 | 6 | Native MADR schema validator | gate 6 — `check_madr.py .` | — |
 | 7 | Mermaid syntax validator | gate 7 — `check_mermaid.py --syntax .` | — |
 | 8 | Mermaid syntax checker regression suite | — | `test_check_mermaid_syntax.py` |
-| 9 | COACH_*/BROWSER_*/GITHUB_SECURITY_*/openrouter_*/GITHUB_CODE_REVIEWER_* namespace exclusivity + GITHUB_SECURITY flag/toolset pin (`--read-only`, exact toolset set — MADR-0011 C8) | gate 9 — `check_coach_exclusivity.py .` | `test_check_coach_exclusivity.py` |
+| 9 | COACH_*/BROWSER_*/GITHUB_SECURITY_*/OPENROUTER_*/GITHUB_CODE_REVIEWER_* namespace exclusivity + GITHUB_SECURITY flag/toolset pin (`--read-only`, exact toolset set — MADR-0011 C8) + OPENROUTER server-key pin (#510) | gate 9 — `check_coach_exclusivity.py .` | `test_check_coach_exclusivity.py` |
 | 10 | BROWSER launch-flag invariant | gate 10 — `check_browser_launch_flags.py .` | `test_check_browser_launch_flags.py` |
 | 11 | `run.sh` native-gate toolchain pinning | — | `test_harness_run.py` |
 | 12 | Per-pane profile selection / secrets isolation | — | `test_per_pane_profile_selection.py` |

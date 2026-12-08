@@ -88,7 +88,7 @@ python3 harness/config-validation/check_agent_frontmatter.py . || fail "check_ag
 # gate 9 namespace-exclusivity permission invariant (#150 AC1-AC3, #207 AC3 /
 # MADR-0009, #252/MADR-0011, #365/MADR-0008): global default-deny baselines in
 # opencode.jsonc, explicit per-agent restatement in agents/, and the sole allow
-# whitelists (COACH_*, BROWSER_*, GITHUB_SECURITY_*, openrouter_*,
+# whitelists (COACH_*, BROWSER_*, GITHUB_SECURITY_*, OPENROUTER_*,
 # GITHUB_CODE_REVIEWER_*). Direct checker run: the negative-fixture suite is
 # Tier B (test_check_coach_exclusivity.py).
 python3 harness/config-validation/check_coach_exclusivity.py . || fail "check_coach_exclusivity.py failed"
