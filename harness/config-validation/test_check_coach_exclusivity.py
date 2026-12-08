@@ -39,6 +39,15 @@ The GITHUB_PROJECTS namespace retired with MADR-0022 (#400): the Projects v2
 MCP server, its root baseline and the governed partial allow are removed —
 no replacement surface exists (doc-only retirement).
 
+The gate also pins the GITHUB_SECURITY server flags (#252/MADR-0011 C8,
+2026-12-08 audit): the server exists enabled, its binary basename is exactly
+``github-mcp-server``, it carries exactly one ``--toolsets=`` argument whose
+comma-split value as a SET equals code_security/secret_protection/dependabot
+(reorder passes, extra/dropped/duplicate entries fail), and it carries
+``--read-only``. Dedicated negative cases cover each mutation plus the
+removed-server case; two positive controls prove the valid config and a
+reordered toolset value pass.
+
 Run:
     python3 harness/config-validation/test_check_coach_exclusivity.py
 """
@@ -119,8 +128,18 @@ def valid_agent_rules(name: str) -> dict[str, str]:
     return rules
 
 
+# Exact GITHUB_SECURITY command from opencode.jsonc (#252/MADR-0011 C8): the
+# pinned binary, stdio transport, the three alert toolsets, and --read-only.
+GITHUB_SECURITY_COMMAND = (
+    "{env:HOME}/.local/bin/github-mcp-server",
+    "stdio",
+    "--toolsets=code_security,secret_protection,dependabot",
+    "--read-only",
+)
+
+
 def valid_mcp() -> dict[str, object]:
-    """Canonical Coach MCP topology: exactly one enabled COACH_MAIN server."""
+    """Canonical MCP topology: one enabled COACH_MAIN plus GITHUB_SECURITY."""
     return {
         "COACH_MAIN": {
             "type": "local",
@@ -133,7 +152,15 @@ def valid_mcp() -> dict[str, object]:
                 "ghcr.io/fpittelo/coach:latest",
             ],
             "enabled": True,
-        }
+        },
+        "GITHUB_SECURITY": {
+            "type": "local",
+            "command": list(GITHUB_SECURITY_COMMAND),
+            "environment": {
+                "GITHUB_PERSONAL_ACCESS_TOKEN": "{env:GITHUB_PERSONAL_ACCESS_TOKEN}"
+            },
+            "enabled": True,
+        },
     }
 
 
@@ -380,6 +407,153 @@ class CoachServerTopologyTests(GateTestCase):
                     ]
                 proc = run_checker(build_repo(valid_permission(), {}, mcp=mcp))
                 self.assert_gate_fails(proc, fragment)
+
+
+class GitHubSecurityFlagPinTests(GateTestCase):
+    """#252/MADR-0011 C8: the GITHUB_SECURITY flags are machine-pinned.
+
+    Audit 2026-12-08: nothing asserted --read-only or the toolset set, so a
+    config edit deleting either passed CI green.
+    """
+
+    def run_with_server(self, server: object) -> subprocess.CompletedProcess[str]:
+        mcp = valid_mcp()
+        if server is None:
+            del mcp["GITHUB_SECURITY"]
+        else:
+            mcp["GITHUB_SECURITY"] = server
+        return run_checker(build_repo(valid_permission(), {}, mcp=mcp))
+
+    def server_with(
+        self, command: list[str], enabled: bool = True
+    ) -> dict[str, object]:
+        server = valid_mcp()["GITHUB_SECURITY"]
+        assert isinstance(server, dict)
+        server["command"] = command
+        server["enabled"] = enabled
+        return server
+
+    def test_missing_read_only_flag_fails(self) -> None:
+        command = [arg for arg in GITHUB_SECURITY_COMMAND if arg != "--read-only"]
+        self.assert_gate_fails(
+            self.run_with_server(self.server_with(command)),
+            "GITHUB_SECURITY",
+            "--read-only",
+            "MADR-0011 C8",
+        )
+
+    def test_toolset_added_fails(self) -> None:
+        command = [
+            arg.replace(
+                "--toolsets=code_security,secret_protection,dependabot",
+                "--toolsets=code_security,secret_protection,dependabot,projects",
+            )
+            for arg in GITHUB_SECURITY_COMMAND
+        ]
+        self.assert_gate_fails(
+            self.run_with_server(self.server_with(command)),
+            "GITHUB_SECURITY",
+            "--toolsets",
+        )
+
+    def test_toolset_dropped_fails(self) -> None:
+        command = [
+            arg.replace(
+                "--toolsets=code_security,secret_protection,dependabot",
+                "--toolsets=code_security,secret_protection",
+            )
+            for arg in GITHUB_SECURITY_COMMAND
+        ]
+        self.assert_gate_fails(
+            self.run_with_server(self.server_with(command)),
+            "GITHUB_SECURITY",
+            "--toolsets",
+        )
+
+    def test_toolset_duplicate_entry_fails(self) -> None:
+        command = [
+            arg.replace(
+                "--toolsets=code_security,secret_protection,dependabot",
+                "--toolsets=code_security,code_security,secret_protection,dependabot",
+            )
+            for arg in GITHUB_SECURITY_COMMAND
+        ]
+        self.assert_gate_fails(
+            self.run_with_server(self.server_with(command)),
+            "GITHUB_SECURITY",
+            "--toolsets",
+        )
+
+    def test_missing_toolsets_argument_fails(self) -> None:
+        command = [
+            arg
+            for arg in GITHUB_SECURITY_COMMAND
+            if not arg.startswith("--toolsets=")
+        ]
+        self.assert_gate_fails(
+            self.run_with_server(self.server_with(command)),
+            "GITHUB_SECURITY",
+            "--toolsets",
+        )
+
+    def test_two_toolsets_arguments_fail(self) -> None:
+        command = list(GITHUB_SECURITY_COMMAND) + [
+            "--toolsets=code_security,secret_protection,dependabot"
+        ]
+        self.assert_gate_fails(
+            self.run_with_server(self.server_with(command)),
+            "GITHUB_SECURITY",
+            "--toolsets",
+        )
+
+    def test_wrong_binary_basename_fails(self) -> None:
+        command = [
+            arg.replace("github-mcp-server", "my-github-mcp-server")
+            for arg in GITHUB_SECURITY_COMMAND
+        ]
+        self.assert_gate_fails(
+            self.run_with_server(self.server_with(command)),
+            "GITHUB_SECURITY",
+            "github-mcp-server",
+        )
+
+    def test_disabled_server_fails(self) -> None:
+        self.assert_gate_fails(
+            self.run_with_server(
+                self.server_with(list(GITHUB_SECURITY_COMMAND), enabled=False)
+            ),
+            "GITHUB_SECURITY",
+            "enabled",
+        )
+
+    def test_removed_server_fails(self) -> None:
+        self.assert_gate_fails(self.run_with_server(None), "GITHUB_SECURITY")
+
+    def test_valid_config_passes(self) -> None:
+        proc = self.run_with_server(
+            self.server_with(list(GITHUB_SECURITY_COMMAND))
+        )
+        self.assertEqual(
+            proc.returncode,
+            0,
+            f"expected exit 0, got {proc.returncode}:\n{proc.stdout}{proc.stderr}",
+        )
+
+    def test_reordered_toolsets_pass(self) -> None:
+        """Set equality, not string equality (anti-brittleness guard, M1)."""
+        command = [
+            arg.replace(
+                "--toolsets=code_security,secret_protection,dependabot",
+                "--toolsets=code_security,dependabot,secret_protection",
+            )
+            for arg in GITHUB_SECURITY_COMMAND
+        ]
+        proc = self.run_with_server(self.server_with(command))
+        self.assertEqual(
+            proc.returncode,
+            0,
+            f"expected exit 0, got {proc.returncode}:\n{proc.stdout}{proc.stderr}",
+        )
 
 
 class RealRepositoryTests(unittest.TestCase):

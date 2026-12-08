@@ -79,3 +79,13 @@ Chosen option: **Option 3 — three servers**, because it removes every server t
 - **#401:** C4 root-baseline deny guardrail added to `permission.bash` **and** `BASELINE_DENY_TAIL` in the same change (order-sensitive pin + truth-table row); C5 minimum deny set `gh run delete*`, `gh cache delete*`, `gh auth *`, `gh api *`; C6 `@devops`-only carve-out for `gh workflow run/enable/disable`, `gh run cancel`/`rerun` (the retired `actions_run_trigger` equivalent) via `AGENT_DEVIATIONS`; C7 explicit `@developer` read-only posture (`gh run list/view/watch` only); C8 record the structural weakening (bash string-glob ≠ schema-typed boundary; destructive `gh` sub-commands ship allowed by default until the tail is edited).
 
 Residual risks recorded for arc42 §3: `gh api` arbitrary-write / `gh auth token` disclosure on the unifying `@fpittelo` bash surface, workflow-log content as an indirect prompt-injection vector, and the un-migrated-host PAT export — full table in the review on PR #402.
+
+## Addendum (2026-12-08)
+
+**MADR-0011 C8 closure — `GITHUB_SECURITY` flag validation is now machine-implemented.** The 2026-12-08 audit (@architect + @developer, PO-approved **KEEP-with-changes**) found that MADR-0011 C8's flag-validation clause had no gate behind it: deleting `--read-only` from `opencode.jsonc` passed CI green. `check_coach_exclusivity.py` (gate 9) now asserts, from the already-parsed `mcp` block, that `GITHUB_SECURITY` is enabled, launches a binary whose basename is exactly `github-mcp-server`, carries exactly one `--toolsets=` argument whose comma-split value as a **set** equals `{code_security, secret_protection, dependabot}` (reorder passes; extra, dropped or duplicate entries fail), and carries `--read-only`.
+
+Dated annotation to the retained decision (no alteration of the accepted text above):
+
+- `--read-only` is **currently redundant** — all six tools exposed by the pinned v2.2.0 `tools/list` dump are read-only by construction (audit 2026-12-08) — and **becomes load-bearing at v2.3.0**, where upstream adds alert-*write* tools to these toolsets (upstream PRs #3887/#3888/#3889).
+- The exact-set toolset pin **subsumes C8's `projects`/`discussions`/`all` ban**: any broadened toolset fails set equality.
+- The surface is currently **dormant** (0 of 3 toolsets has a live data source on HOME repos); recorded in `arc42/03` §1 and §3 with its retirement trigger and migration path (#507).
