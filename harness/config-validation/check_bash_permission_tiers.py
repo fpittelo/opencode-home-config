@@ -560,14 +560,14 @@ TRUTH_TABLE: tuple[tuple[str, str], ...] = (
     ("podman system df", "allow"),
     # The migration must keep working (no over-tightening): the ordinary
     # run / pull / inspect surface stays allowed.
-    ("podman pull ghcr.io/fpittelo/coach:dev", "allow"),
-    ("podman run -i --rm -e VAR=1 ghcr.io/fpittelo/coach:dev", "allow"),
+    ("podman pull ghcr.io/fpittelo/coach:latest", "allow"),
+    ("podman run -i --rm -e VAR=1 ghcr.io/fpittelo/coach:latest", "allow"),
     ("podman ps -a", "allow"),
     ("podman logs coach-dev", "allow"),
     # C8 parity — FORM-dependent, not mechanism-dependent: the `--env-file`
     # form is denied because the `.env` FILENAME appears in the command text
     # (the #167 filename glob), not because the mechanism is constrained.
-    ("podman run -i --rm --env-file x.env ghcr.io/fpittelo/coach:dev", "deny"),
+    ("podman run -i --rm --env-file x.env ghcr.io/fpittelo/coach:latest", "deny"),
     # Recorded accepted residual (MADR-0024 D3/C8, arc42 §3): Podman's
     # run-time secret injection and the non-filename create/start path name
     # no credential FILENAME, so a command-string deny cannot match them —
@@ -578,7 +578,7 @@ TRUTH_TABLE: tuple[tuple[str, str], ...] = (
     # invoking uid + subuid range and it is the documented remediation for
     # subuid-owned bind-mount artifacts (#418, C6).
     ("podman run --secret=coach_token,type=env -i --rm x", "allow"),
-    ("podman create -e VAR=1 ghcr.io/fpittelo/coach:dev", "allow"),
+    ("podman create -e VAR=1 ghcr.io/fpittelo/coach:latest", "allow"),
     ("podman start 7f3a1c9d", "allow"),
     ("podman unshare chown -R 1000:1000 /workspace", "allow"),
     # MADR-0027 (#463, AC0 verdict): the scoped cache-cleanup carve-outs and
@@ -692,7 +692,7 @@ TRUTH_TABLE: tuple[tuple[str, str], ...] = (
 # glob denies would be bypassable by appending an allowed segment.
 COMPOUND_TRUTH_TABLE: tuple[tuple[str, str], ...] = (
     # C1/C2 bypass proofs: the deny survives the compound form.
-    ("podman pull ghcr.io/fpittelo/coach:dev && podman machine init", "deny"),
+    ("podman pull ghcr.io/fpittelo/coach:latest && podman machine init", "deny"),
     ("podman ps; podman system service --time=0 unix:///run/u/podman.sock", "deny"),
     ("podman ps | podman machine ssh", "deny"),
     # The pre-existing filename deny composes the same way.
@@ -700,7 +700,7 @@ COMPOUND_TRUTH_TABLE: tuple[tuple[str, str], ...] = (
     # Non-deny tiers still propagate per segment, and an all-allowed compound
     # stays allowed (the migration is not broken by the compound rule).
     ("rm x; podman ps", "ask"),
-    ("podman ps && podman run -i --rm ghcr.io/fpittelo/coach:dev", "allow"),
+    ("podman ps && podman run -i --rm ghcr.io/fpittelo/coach:latest", "allow"),
     # MADR-0029 C5 (#475): the wrapper deny composes per segment — one denied
     # wrapper segment blocks the whole line, so an allowed segment cannot
     # launder `xargs curl` / `timeout 5 printenv`.

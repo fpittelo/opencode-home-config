@@ -570,8 +570,8 @@ class PodmanRuntimeReconciliationTests(unittest.TestCase):
         # COACH_* workflow uses keeps its unprompted posture.
         merged = list(CHECKER.BASELINE_ROOT_RULES)
         for command in (
-            "podman pull ghcr.io/fpittelo/coach:dev",
-            "podman run -i --rm -e VAR=1 ghcr.io/fpittelo/coach:dev",
+            "podman pull ghcr.io/fpittelo/coach:latest",
+            "podman run -i --rm -e VAR=1 ghcr.io/fpittelo/coach:latest",
             "podman ps -a",
             "podman logs coach-dev",
         ):
@@ -606,7 +606,7 @@ class PodmanRuntimeReconciliationTests(unittest.TestCase):
         merged = list(CHECKER.BASELINE_ROOT_RULES)
         for command in (
             "podman run --secret=coach_token,type=env -i --rm x",
-            "podman create -e VAR=1 ghcr.io/fpittelo/coach:dev",
+            "podman create -e VAR=1 ghcr.io/fpittelo/coach:latest",
             "podman start 7f3a1c9d",
         ):
             self.assertEqual(

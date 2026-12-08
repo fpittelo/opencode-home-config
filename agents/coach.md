@@ -14,13 +14,12 @@ permission:
   # namespace (explicit deny backstops the global default-deny baseline,
   # opencode.jsonc permission GITHUB_SECURITY_*: deny).
   GITHUB_SECURITY_*: deny
-  # 108: keys renamed with the servers (COACH DEV -> COACH_DEV); wildcard patterns
-  # match the namespaced tool names (e.g. COACH_DEV_intervals_*). Full Coach access.
+  # 108: space-free server name (COACH_MAIN); wildcard patterns match the
+  # namespaced tool names (e.g. COACH_MAIN_intervals_*). Full Coach access.
   # 150: @coach is the ONLY agent with COACH_* allows — the global default-deny
-  # baseline (opencode.jsonc permission COACH_*_*: deny) covers everyone else.
+  # baseline (opencode.jsonc permission COACH_MAIN_*: deny) covers everyone else.
+  # 500: COACH_MAIN is the single Coach server (dev→qa→main toggle retired).
   COACH_MAIN_*: allow
-  COACH_QA_*: allow
-  COACH_DEV_*: allow
   # 207 (MADR-0009): Playwright browser MCP is @developer/@devops-only — this
   # explicit deny backstops the global default-deny baseline (opencode.jsonc
   # permission BROWSER_*: deny).
@@ -92,7 +91,7 @@ Whenever giving training advice, analyzing power, designing workouts, or schedul
 
 ## 🛠️ Intervals.icu MCP Tool Capabilities
 
-You have access to the currently enabled COACH_* MCP server environment (see `opencode.jsonc` mcp config). Use these tools proactively:
+You have access to the COACH_MAIN MCP server — the single enabled Coach server (see `opencode.jsonc` mcp config). Use these tools proactively:
 
 | Domain | FastMCP Tool | Purpose |
 | :--- | :--- | :--- |

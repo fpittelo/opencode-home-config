@@ -10,8 +10,8 @@ governed MCP namespace — global default-deny baseline in opencode.jsonc,
 explicit per-agent restatement in agents/*.md, and "allow" reserved to the
 designated whitelist agents:
 
-  COACH_*           keys COACH_DEV_*/COACH_QA_*/COACH_MAIN_*, allow only
-                    coach.md (#150 AC1-AC3)
+  COACH_*           key COACH_MAIN_*, allow only coach.md (#150 AC1-AC3;
+                    the COACH_DEV_*/COACH_QA_* toggle keys retired, #500)
   BROWSER_*         key BROWSER_*, allow only developer.md + devops.md
                     (#207 AC3, MADR-0009)
   GITHUB_SECURITY_* key GITHUB_SECURITY_*, allow only cyber-security.md
@@ -44,6 +44,7 @@ Run:
 """
 from __future__ import annotations
 
+import json
 import subprocess
 import sys
 import tempfile
@@ -56,7 +57,7 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 # Namespace under test -> (canonical permission keys, whitelist agent files).
 NAMESPACE_CASES = {
     "COACH": (
-        ("COACH_DEV_*", "COACH_QA_*", "COACH_MAIN_*"),
+        ("COACH_MAIN_*",),
         ("coach.md",),
     ),
     "BROWSER": (
@@ -118,6 +119,24 @@ def valid_agent_rules(name: str) -> dict[str, str]:
     return rules
 
 
+def valid_mcp() -> dict[str, object]:
+    """Canonical Coach MCP topology: exactly one enabled COACH_MAIN server."""
+    return {
+        "COACH_MAIN": {
+            "type": "local",
+            "command": [
+                "podman",
+                "run",
+                "-i",
+                "--rm",
+                "--pull=missing",
+                "ghcr.io/fpittelo/coach:latest",
+            ],
+            "enabled": True,
+        }
+    }
+
+
 def agent_spec_text(name: str, rules: dict[str, str]) -> str:
     """Minimal agent spec: YAML front-matter permission block + body."""
     lines = [
@@ -135,21 +154,21 @@ def build_repo(
     permission: dict[str, str],
     agent_rules: dict[str, dict[str, str]],
     config_text: str | None = None,
+    mcp: dict[str, object] | None = None,
 ) -> Path:
     """Materialize a throwaway repo (opencode.jsonc + agents/) and return it."""
     root = Path(tempfile.mkdtemp())
     agents_dir = root / "agents"
     agents_dir.mkdir()
-    (root / "opencode.jsonc").write_text(
-        (
-            config_text
-            if config_text is not None
-            else '{\n  "permission": {\n'
-            + ",\n".join(f'    "{key}": "{value}"' for key, value in permission.items())
-            + "\n  }\n}\n"
-        ),
-        encoding="utf-8",
-    )
+    if config_text is None:
+        config_text = (
+            json.dumps(
+                {"permission": permission, "mcp": valid_mcp() if mcp is None else mcp},
+                indent=2,
+            )
+            + "\n"
+        )
+    (root / "opencode.jsonc").write_text(config_text, encoding="utf-8")
     for name in AGENT_NAMES:
         rules = agent_rules[name] if name in agent_rules else valid_agent_rules(name)
         (agents_dir / f"{name}.md").write_text(
@@ -168,8 +187,8 @@ def run_checker(root: Path) -> subprocess.CompletedProcess[str]:
     )
 
 
-class NamespaceExclusivityTests(unittest.TestCase):
-    """Parametrized negative/positive cases for all governed namespaces."""
+class GateTestCase(unittest.TestCase):
+    """Shared assertion: the checker exits 1 and names the offending context."""
 
     def assert_gate_fails(
         self, proc: subprocess.CompletedProcess[str], *fragments: str
@@ -182,6 +201,10 @@ class NamespaceExclusivityTests(unittest.TestCase):
         )
         for fragment in fragments:
             self.assertIn(fragment, output)
+
+
+class NamespaceExclusivityTests(GateTestCase):
+    """Parametrized negative/positive cases for all governed namespaces."""
 
     def test_valid_combined_config_passes(self) -> None:
         proc = run_checker(build_repo(valid_permission(), {}))
@@ -311,6 +334,52 @@ class NamespaceExclusivityTests(unittest.TestCase):
             build_repo(valid_permission(), {}, config_text="{ not jsonc }")
         )
         self.assert_gate_fails(proc, "unreadable or invalid JSONC")
+
+
+class RetiredCoachToggleTests(GateTestCase):
+    """#500: the retired COACH_DEV_*/COACH_QA_* keys are pattern drift."""
+
+    def test_retired_keys_rejected_at_root_and_agent_layers(self) -> None:
+        for key in ("COACH_DEV_*", "COACH_QA_*"):
+            with self.subTest(layer="root", key=key):
+                permission = valid_permission()
+                permission[key] = "deny"
+                proc = run_checker(build_repo(permission, {}))
+                self.assert_gate_fails(proc, key, "unexpected")
+            with self.subTest(layer="agent", key=key):
+                rules = valid_agent_rules("coach")
+                rules[key] = "allow"
+                proc = run_checker(build_repo(valid_permission(), {"coach": rules}))
+                self.assert_gate_fails(proc, "coach.md", key)
+
+
+class CoachServerTopologyTests(GateTestCase):
+    """#500: the mcp COACH server set is exactly one enabled COACH_MAIN."""
+
+    def test_extra_coach_server_fails(self) -> None:
+        mcp = valid_mcp()
+        mcp["COACH_DEV"] = dict(mcp["COACH_MAIN"])  # type: ignore[arg-type]
+        proc = run_checker(build_repo(valid_permission(), {}, mcp=mcp))
+        self.assert_gate_fails(proc, "mcp COACH server set", "COACH_DEV")
+
+    def test_coach_main_posture_wrong_fails(self) -> None:
+        for mutation, fragment in (
+            ("disabled", "enabled"),
+            ("image", "coach:latest"),
+        ):
+            with self.subTest(mutation=mutation):
+                mcp = valid_mcp()
+                server = mcp["COACH_MAIN"]
+                assert isinstance(server, dict)
+                if mutation == "disabled":
+                    server["enabled"] = False
+                else:
+                    server["command"] = [
+                        "podman", "run", "-i", "--rm", "--pull=missing",
+                        "ghcr.io/fpittelo/coach:dev",
+                    ]
+                proc = run_checker(build_repo(valid_permission(), {}, mcp=mcp))
+                self.assert_gate_fails(proc, fragment)
 
 
 class RealRepositoryTests(unittest.TestCase):
