@@ -184,16 +184,18 @@ echo "✅  @playwright/mcp ${PLAYWRIGHT_MCP_VERSION} verified (registry tarball 
 #    verified. MADR-0024 D2's `--pull=missing` is the run-time spelling of this
 #    policy (opencode.jsonc MCP commands, #417); `podman pull` spells the same
 #    policy `--policy=missing` (podman 5.7.0 rejects `--pull`).
+#    #500: COACH_MAIN is the single canonical COACH server (the #83/#107
+#    dev→qa→main toggle retired), so exactly one image is pre-pulled.
 CONTAINER_RUNTIME="podman"
 if ! command -v "$CONTAINER_RUNTIME" >/dev/null 2>&1; then
     echo "❌  $CONTAINER_RUNTIME not found — required by install.sh to verify and pre-pull the Coach MCP image (MADR-0024)." >&2
     echo "   Remediate (WSL2 side on VIDAR): sudo apt-get install -y podman" >&2
     exit 1
 fi
-COACH_DEV_IMAGE="ghcr.io/fpittelo/coach:dev"
+COACH_MAIN_IMAGE="ghcr.io/fpittelo/coach:latest"
 echo "⏳  Pre-pulling pinned coach image..."
-"$CONTAINER_RUNTIME" pull --policy=missing "$COACH_DEV_IMAGE"
-echo "✅  Coach image pre-pulled (coach:dev)."
+"$CONTAINER_RUNTIME" pull --policy=missing "$COACH_MAIN_IMAGE"
+echo "✅  Coach image pre-pulled (coach:latest)."
 
 # 6. Per-pane profile selection snippet (issue #244, MC1/F1).
 #    Sourced from .bashrc/.profile. Defines shell functions only: nothing

@@ -971,7 +971,7 @@ class TestContainerRuntimeGuard(unittest.TestCase):
 
             calls = (fake_home / PODMAN_LOG_NAME).read_text(encoding="utf-8")
             self.assertIn(
-                "pull --policy=missing ghcr.io/fpittelo/coach:dev",
+                "pull --policy=missing ghcr.io/fpittelo/coach:latest",
                 calls,
                 "the pre-pull must use the guarded runtime token and the "
                 "missing-policy (AC3)",
