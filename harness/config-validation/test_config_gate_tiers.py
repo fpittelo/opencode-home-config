@@ -20,7 +20,7 @@ This suite pins the split so it cannot silently regress:
 3. The DV workflow runs every Tier B suite in a dedicated failing job, and
    its schedule is unchanged.
 4. ``harness/README.md`` carries the Tier A / Tier B mapping table accounting
-   for every current gate (1-23) — no gate silently dropped.
+   for every current gate (1-24) — no gate silently dropped.
 
 stdlib unittest only, no network, < 1 s.
 """
@@ -46,6 +46,7 @@ TIER_A_DIRECT_CHECKERS = (
     "check_external_prerequisites.py",
     "check_installed_posture_freshness.py",
     "check_pin_freshness_workflow.py",
+    "check_vendor_integrity.py",
 )
 
 # Kept in Tier A: suites invoked DIRECTLY as gate steps because they carry
@@ -76,13 +77,14 @@ TIER_B_SUITES = (
     "test_doctor_script.py",
     "test_harness_run.py",
     "test_per_pane_profile_selection.py",
+    "test_skill_inventory.py",
 )
 
 # Gates whose only per-push home disappears (suite-only today, no direct
 # real-repo invariant to re-express) — and the ones that keep a Tier A home.
 # Gate 21 keeps its per-push home (the ci.yml check_arch_coverage.sh
 # invocation, unchanged) and only its suite moves to Tier B.
-GATES_TIER_A_ONLY = {1, 2, 3, 4, 5, 6, 7, 9, 10, 13, 14, 15, 17, 18, 19, 20, 21, 23}
+GATES_TIER_A_ONLY = {1, 2, 3, 4, 5, 6, 7, 9, 10, 13, 14, 15, 17, 18, 19, 20, 21, 23, 24}
 GATES_TIER_B_ONLY = {8, 11, 12, 16, 22}
 GATES_TIER_B_EMPTY = {1, 2, 3, 4, 5, 6, 7, 13, 23}
 
@@ -170,7 +172,7 @@ class MappingTableTest(unittest.TestCase):
                 self.rows[int(match.group(1))] = cells
 
     def test_accounts_for_every_current_gate(self) -> None:
-        self.assertEqual(sorted(self.rows), list(range(1, 24)))
+        self.assertEqual(sorted(self.rows), list(range(1, 25)))
 
     def test_every_gate_has_a_home_and_the_right_one(self) -> None:
         tier_a_only: set[int] = set()

@@ -60,11 +60,20 @@ for agent in architect coach code-reviewer cyber-security developer devops scrum
   test -f "agents/${agent}.md" || fail "missing agents/${agent}.md"
 done
 echo "PASS run-config-gate: agent files present"
-# gate 4 all 16 skill directories exist (exact list from ci.yml).
-for skill in arc42-documentation coach docker-expert fastmcp-builder find-skills gcp-docs github-scrum-board harness-engineering herdr home-governance kis-yagni madr-adr mermaid-diagrams opentofu-iac release-automation test-driven-development; do
+# gate 4 all 25 skill directories exist: 16 HOME-authored + 9 vendored
+# OpenRouter skills (#502). The list is pinned to the on-disk set by the Tier B
+# suite test_skill_inventory.py, so adding a skill cannot silently drift here.
+for skill in arc42-documentation coach docker-expert fastmcp-builder find-skills gcp-docs github-scrum-board harness-engineering herdr home-governance kis-yagni madr-adr mermaid-diagrams openrouter-agent-migration openrouter-analytics-schema openrouter-benchmarks openrouter-images openrouter-models openrouter-stt openrouter-tts openrouter-typescript-sdk openrouter-video opentofu-iac release-automation test-driven-development; do
   test -f "skills/${skill}/SKILL.md" || fail "missing skills/${skill}/SKILL.md"
 done
 echo "PASS run-config-gate: skill directories present"
+# gate 19 vendored-content integrity (#502 AC3): every file listed in
+# docs/vendor/openrouter-skills.md must hash-match its recorded SHA-256, and no
+# unmanifested skills/openrouter-* directory may exist — catches local edits to
+# vendored content and manifest desync, offline. Gate numbers are append-only
+# (#441); this gate sits next to gate 4 because vendor integrity is an inventory
+# invariant. Negative fixtures are Tier B (test_skill_inventory.py).
+python3 harness/config-validation/check_vendor_integrity.py . || fail "check_vendor_integrity.py failed"
 # gate 5-7 native docs validators (links, MADR schema, mermaid syntax).
 python3 harness/docs-validation/check_links.py . || fail "check_links.py failed"
 python3 harness/docs-validation/check_madr.py . || fail "check_madr.py failed"
