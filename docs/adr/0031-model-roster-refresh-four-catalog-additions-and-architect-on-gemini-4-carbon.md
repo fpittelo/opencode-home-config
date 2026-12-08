@@ -79,3 +79,7 @@ Unchanged (out of scope): every other agent assignment — `@code-reviewer`, `@d
 - **Positive:** the roster carries the four PO-requested models; `@architect` runs on the PO-selected reasoning model; the decision lineage 0006 → 0021 → 0023 → 0025 → 0031 stays complete and index-consistent.
 - **Negative:** a higher-cost, reasoning-mandatory model now drives the architect role; an authorized substitute (`jev-router`) occupies the catalog slot requested as `jev-1.13`.
 - **Mitigations:** zero-warning CI and the `@code-reviewer` SoD approval are model-agnostic; the cost delta is accepted and recorded; the substitute is explicitly traced to its PO decision so no later reader mistakes it for a silent swap.
+
+## Addendum (2026-12-08)
+
+**`@architect` assignment superseded (P2 of #513, PO-approved 2026-12-08).** `@architect` moves from `google/gemini-4-carbon` to `google/gemini-4-neon` (#514). Verified live 2026-12-08: neon strictly dominates carbon — intelligence index 62 vs 60, Design Arena code ELO 1433 vs 1431, and exactly −25% at every routing tier (flex $1.50/$7.50 vs $2/$10; standard $3/$15 vs $4/$20; priority $5.40/$27 vs $7.20/$36), same 1,048,576 context. The accepted decision text above is unaltered; the carbon catalog entry is pruned (no live assignment remains — MADR-0025 orphan-prune precedent). The rest of this ADR (the four catalog additions, the `typesafe/jev-router` substitution, the supersession of MADR-0025's `@architect` row) stands.

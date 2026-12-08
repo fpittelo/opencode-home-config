@@ -1,7 +1,7 @@
 ---
 description: "Architect — Technical Lead & Solution Architect"
 mode: primary
-model: "openrouter/google/gemini-4-carbon"
+model: "openrouter/google/gemini-4-neon"
 temperature: 0.2
 permission:
   # 340: bash inherits the root permission.bash baseline (opencode.jsonc) —
