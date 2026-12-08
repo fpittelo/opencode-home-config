@@ -42,8 +42,6 @@ permission:
   # 108/#150: Coach MCP is @coach-only (SoD) — these explicit denies backstop the
   # global default-deny baseline (opencode.jsonc permission COACH_*_*: deny);
   # openrouter MCP is @architect/@coach-only.
-  COACH_DEV_*: deny
-  COACH_QA_*: deny
   COACH_MAIN_*: deny
   # 207 (MADR-0009): Playwright browser MCP — @devops deploys, validates and
   # tears down coach-web dev/qa lanes (user-journey verification); this allow

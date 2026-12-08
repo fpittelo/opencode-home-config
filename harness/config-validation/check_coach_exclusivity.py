@@ -21,8 +21,7 @@ code-reviewer GitHub namespaces — audit finding D2):
   ==================  ==========================  ============================
   Namespace           Canonical patterns          Sole allow whitelist
   ==================  ==========================  ============================
-  COACH_*             COACH_DEV_*, COACH_QA_*,    coach.md
-                      COACH_MAIN_*
+  COACH_*             COACH_MAIN_*                coach.md
   BROWSER_*           BROWSER_*                   developer.md, devops.md
   GITHUB_SECURITY_*   GITHUB_SECURITY_*           cyber-security.md
   openrouter_*        openrouter_*                architect.md, coach.md
@@ -45,7 +44,15 @@ grants outside the governed posture are rejected.
 
 Any permission key outside the canonical namespace patterns is a pattern-drift
 error (legacy server-name-as-key keys such as "COACH MAIN" must not return —
-servers were renamed COACH_DEV/QA/MAIN by #108, see `arc42/03` §3).
+servers were renamed to space-free names by #108). The COACH_DEV_*/COACH_QA_*
+toggle keys retired with their servers (#500, single COACH_MAIN, see
+`arc42/03` §3).
+
+The gate also pins the Coach MCP topology itself (`mcp` block of
+opencode.jsonc, #500): exactly one COACH server, named COACH_MAIN, enabled,
+and consuming the `coach:latest` promotion tag (#107) — a regression here is
+invisible to every permission check while leaving the athlete with zero (or
+duplicate) Coach servers.
 
 Usage: check_coach_exclusivity.py [REPO_ROOT]
 """
@@ -68,7 +75,7 @@ FRONT_MATTER_RE = re.compile(r"\A---\r?\n(.*?)\r?\n---\r?\n", re.DOTALL)
 # namespaces — audit finding D2).
 NAMESPACE_POLICIES = {
     "COACH": {
-        "keys": ("COACH_DEV_*", "COACH_QA_*", "COACH_MAIN_*"),
+        "keys": ("COACH_MAIN_*",),
         "allow_agents": frozenset({"coach.md"}),
         "provenance": "#150",
     },
@@ -142,6 +149,33 @@ def check_global_baseline(root: Path, failures: list[str]) -> None:
                     f"only {', '.join(policy['keys'])} are canonical (pattern "
                     f"drift, see #108)"
                 )
+    # #500: the Coach MCP topology is part of the invariant — a permission-only
+    # gate cannot see an all-disabled or duplicated COACH server set.
+    mcp = data.get("mcp")
+    if not isinstance(mcp, dict):
+        failures.append(f"{rel}: missing root 'mcp' object")
+        return
+    coach_servers = sorted(name for name in mcp if name.startswith("COACH"))
+    if coach_servers != ["COACH_MAIN"]:
+        failures.append(
+            f"{rel}: mcp COACH server set must be exactly ['COACH_MAIN'] "
+            f"(dev→qa→main toggle retired, #500); found {coach_servers}"
+        )
+    coach_main = mcp.get("COACH_MAIN")
+    if isinstance(coach_main, dict):
+        if coach_main.get("enabled") is not True:
+            failures.append(
+                f"{rel}: mcp 'COACH_MAIN' must be enabled: true — otherwise "
+                f"the athlete has zero active Coach servers (#500)"
+            )
+        command = coach_main.get("command") or []
+        if not any(
+            isinstance(arg, str) and arg.endswith("coach:latest") for arg in command
+        ):
+            failures.append(
+                f"{rel}: mcp 'COACH_MAIN' image ref must end in 'coach:latest' "
+                f"(#107 image policy, #500); found {command!r}"
+            )
 
 
 def agent_rules(agent: Path, key_re: re.Pattern[str]) -> dict[str, str]:
@@ -237,7 +271,8 @@ def main(argv: list[str]) -> int:
     print(
         f"PASS check_coach_exclusivity: global default-deny baselines + "
         f"{agent_count} agent spec(s) verified — COACH_* is @coach-only "
-        f"(#150), BROWSER_* is @developer/@devops-only (#207), "
+        f"(#150, single COACH_MAIN server #500), BROWSER_* is "
+        f"@developer/@devops-only (#207), "
         f"GITHUB_SECURITY_* is @cyber-security-only (#252, MADR-0011), "
         f"openrouter_* is @architect/@coach-only and GITHUB_CODE_REVIEWER_* "
         f"is @code-reviewer-only (#365, MADR-0008); the GITHUB_ACTIONS and "
