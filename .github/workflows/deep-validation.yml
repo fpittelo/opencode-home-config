@@ -254,6 +254,7 @@ jobs:
             harness/config-validation/test_harness_run.py
             tests/test_per_pane_profile_selection.py
             harness/config-validation/test_config_gate_tiers.py
+            harness/config-validation/test_skill_inventory.py
           )
           for suite in "${suites[@]}"; do
             echo "::group::${suite}"
