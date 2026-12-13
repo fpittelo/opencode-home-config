@@ -26,7 +26,7 @@ sequenceDiagram
     CR->>GH: inspect diff, verify ACs, record formal decision only (as @devfpittelo)
     DEV->>GH: squash-merge PR into main after APPROVE + green CI (label stays status::review)
     SM->>GH: verify 5-point DoD incl. exact-SHA DV, post closing summary, label → status::done, close issue
-    SM->>SM: trigger next Ready story (WIP limit 1; only if trunk DV is not red)
+    SM->>SM: trigger next Ready story (WIP limit 1, only if trunk DV is not red)
 ```
 
 **Postconditions:** issue closed with full traceability (squash SHA, PR, CI run, review links); `main` advanced by exactly one squash commit. The PR author never sets `status::done`; `@scrum-master` is the sole closeout owner (canonical transition table: `github-scrum-board` §2).
