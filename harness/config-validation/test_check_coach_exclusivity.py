@@ -640,18 +640,14 @@ class ReviewerIssueToolsetPolicyTests(GateTestCase):
     `--read-only` (which would strip the mandatory PR review tools).
     """
 
-    def run_with_command(
-        self, command: list[str]
-    ) -> subprocess.CompletedProcess[str]:
+    def run_with_command(self, command: list[str]) -> subprocess.CompletedProcess[str]:
         mcp = valid_mcp()
         server = mcp["GITHUB_CODE_REVIEWER"]
         assert isinstance(server, dict)
         server["command"] = command
         return run_checker(build_repo(valid_permission(), {}, mcp=mcp))
 
-    def reviewer_rules_with(
-        self, denies: tuple[str, ...]
-    ) -> dict[str, str]:
+    def reviewer_rules_with(self, denies: tuple[str, ...]) -> dict[str, str]:
         """Reviewer rules carrying exactly the given deny keys, in order."""
         rules = valid_agent_rules("code-reviewer")
         for key in REVIEWER_DENY_KEYS:
@@ -782,7 +778,11 @@ class ReviewerIssueToolsetPolicyTests(GateTestCase):
                 self.assert_gate_fails(proc, "code-reviewer.md", key)
 
     def test_reordered_denies_fail(self) -> None:
-        swapped = (REVIEWER_DENY_KEYS[1], REVIEWER_DENY_KEYS[0]) + REVIEWER_DENY_KEYS[2:]
+        swapped = (
+            REVIEWER_DENY_KEYS[1],
+            REVIEWER_DENY_KEYS[0],
+            *REVIEWER_DENY_KEYS[2:],
+        )
         proc = run_checker(
             build_repo(
                 valid_permission(),

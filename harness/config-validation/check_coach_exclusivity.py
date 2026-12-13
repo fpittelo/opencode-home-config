@@ -394,7 +394,7 @@ def check_required_denies(
     agent: Path,
     rel: Path,
     namespace: str,
-    policy: dict[str, object],
+    allow_key: str,
     required: tuple[str, ...],
     failures: list[str],
 ) -> None:
@@ -403,7 +403,6 @@ def check_required_denies(
     positions: dict[str, tuple[int, str]] = {}
     for index, (key, value) in enumerate(sequence):
         positions.setdefault(key, (index, value))
-    allow_key = policy["keys"][0]  # type: ignore[index]
     allow_pos = positions[allow_key][0] if allow_key in positions else None
     previous = -1
     for key in required:
@@ -492,7 +491,12 @@ def check_agent_specs(root: Path, failures: list[str]) -> None:
             )
             if required_denies:
                 check_required_denies(
-                    agent, rel, namespace, policy, required_denies, failures
+                    agent,
+                    rel,
+                    namespace,
+                    policy["keys"][0],
+                    required_denies,
+                    failures,
                 )
             for key in rules:
                 if (
@@ -535,9 +539,10 @@ def main(argv: list[str]) -> int:
         f"GITHUB_SECURITY_* is @cyber-security-only (#252, MADR-0011, server "
         f"flags/toolsets pinned per C8), "
         f"OPENROUTER_* is @architect/@coach-only and GITHUB_CODE_REVIEWER_* "
-        f"is @code-reviewer-only (#365, MADR-0008); the GITHUB_ACTIONS and "
-        f"GITHUB_PROJECTS namespaces retired with their servers "
-        f"(MADR-0022, #401 / #400)"
+        f"is @code-reviewer-only (#365, MADR-0008; issues-read posture with the "
+        f"four issue-write denies and flags pinned per #526); the "
+        f"GITHUB_ACTIONS and GITHUB_PROJECTS namespaces retired with their "
+        f"servers (MADR-0022, #401 / #400)"
     )
     return 0
 
