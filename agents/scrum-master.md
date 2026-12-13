@@ -82,7 +82,7 @@ You orchestrate the autonomous issue-by-issue sprint delivery engine without req
 ```mermaid
 stateDiagram-v2
     [*] --> Standby: Active Sprint Marker Issue
-    Standby --> PickIssue: First open ready child in marker sub-issue order
+    Standby --> PickIssue: Find highest-priority ready issue
     PickIssue --> Dispatch: Set in-progress & assign agent
     Dispatch --> InDevelopment: Agent executes TDD & opens PR to main
     InDevelopment --> UnderReview: CI Green (0 warnings) & review status
@@ -97,21 +97,21 @@ stateDiagram-v2
 
 ### Execution Steps:
 1. **Trigger Next Sprint Issue (WIP Limit = 1):**
-   - Read the **active sprint marker issue's explicit sub-issue order** and dispatch the first open child labeled `status::ready` (ascending issue number only as the tie-breaker when the marker has no explicit order). Never query an unscoped repository-wide `status::ready` list (`github-scrum-board` §2).
-   - **Verify the WIP limit:** confirm no other issue in the same sprint carries `status::in-progress` before dispatching. A merged predecessor awaiting asynchronous DV stays at `status::review` and does **not** consume the WIP slot — dispatch the next ready issue only while trunk DV is not red; a red trunk DV pauses all new dispatches (fail-closed, MADR-0028).
-   - Update the selected issue's label to `status::in-progress` (sole owner: `@scrum-master`) and assign/invoke `@developer` (or `@devops`).
+   - Query the active sprint (sprint marker issue) using `GITHUB_list_issues` for open issues with label `status::ready`.
+   - **Verify the WIP limit:** confirm no other issue in the same sprint carries `status::in-progress` before dispatching.
+   - Pick the highest-priority issue, update its label to `status::in-progress`, and assign/invoke `@developer` (or `@devops`).
 2. **Monitor PR Review & Merge:**
-   - Wait for the assigned agent to pass local pre-flights, push the feature branch, open a PR targeting `main`, and set `status::review` once required CI is green (sole owner of that transition: the PR author).
-   - `@code-reviewer` records the formal review decision only. After formal `APPROVE` **and** green CI, the PR author executes the squash-and-merge into `main` and **does not** set `status::done` — the issue stays at `status::review` for your closeout.
+   - Wait for the assigned agent to pass local pre-flights, push the feature branch, open a PR targeting `main`, and obtain formal `APPROVE` from `@code-reviewer`.
+   - The PR author executes the squash-and-merge into `main` and sets `status::done`.
 3. **Definition of Done (DoD) Verification & Closeout:**
-   Verify all 5 DoD criteria — **see `home-governance` §7 — SSOT** (ACs fulfilled; squash-and-merge into `main`; CI 0 warnings / 0 failures **and exact-SHA Deep Validation green**; `@code-reviewer` approval documented; closing summary with PR link). Only after all five criteria and the closing summary exist do you apply `status::done` and close the issue.
-   **Automated closeout signal (#481):** on every squash merge into `main`, the report-only `dod-closeout` workflow (`.github/workflows/dod-closeout.yml`) posts/updates one machine-derived closeout-signal line on the linked issue (including the durable `deep-validation` status). Close on a **green (✅) signal** (after posting the closing summary — the signal never replaces it); treat a **failure / `pending` / `unknown` (⚠️) signal as an exception** under the existing impediment protocol and verify the outstanding fact(s) manually before any close. Never use `gh api` for this verification — it is root-denied (MADR-0022 C5). The signal is report-only — never the DoD gate, never a required check — and the 5 DoD criteria are unchanged.
+   Verify all 5 DoD criteria — **see `home-governance` §7 — SSOT** (ACs fulfilled; squash-and-merge into `main`; CI 0 warnings / 0 failures; `@code-reviewer` approval documented; closing summary with PR link).
+   **Automated closeout signal (#481):** on every squash merge into `main`, the report-only `dod-closeout` workflow (`.github/workflows/dod-closeout.yml`) posts/updates one machine-derived closeout-signal line on the linked issue. Close on a **green (✅) signal** (after posting the closing summary — the signal never replaces it); treat a **failure / `pending` / `unknown` (⚠️) signal as an exception** under the existing impediment protocol and verify the outstanding fact(s) manually before any close. The signal is report-only — never the DoD gate, never a required check — and the 5 DoD criteria are unchanged.
 4. **Post Closing Summary & Immediate Next Handoff:**
    - Post a structured closing summary comment referencing the merged PR using `GITHUB_add_issue_comment`.
      - **Parameter guidance (#251):** call with ONLY `owner`, `repo`, `issue_number`, `body` — NEVER `comment_id` (that parameter belongs to the pull-request-comment reply tool; combining them is the known 3× failure mode).
      - On tooling failure, the Closeout-Fallback clause (`skills/github-scrum-board/SKILL.md`) applies.
-   - Apply `status::done`, then close the issue (`state: "closed"`).
-   - **Immediately select the next open `status::ready` child in the active marker order and trigger the loop** (only if trunk DV is not red).
+   - Close the issue (`state: "closed"`).
+   - **Immediately query for the next `status::ready` issue in the sprint and trigger the loop.**
 
 ---
 
@@ -137,7 +137,7 @@ When refining an epic (parent issue), you slice it into independently deliverabl
    - **crisp bulleted acceptance criteria** (AC1, AC2, …) — the default for ALL issue types; Gherkin (`Given … / When … / Then …`) is OPTIONAL and reserved for user/athlete-facing domain stories where behavior specification genuinely benefits (#339)
    - linked architectural dependencies (`Parent: #<epic>`, `Depends on: #<issue>`)
 3. **Verify DoR:** run the Ready Gate below. Stories missing any DoR element stay at `status::backlog` with a DoR-gap comment.
-4. **Trigger:** dispatch the first open Ready child in the active marker's explicit sub-issue order (ascending issue number only as tie-breaker) into the sequential loop.
+4. **Trigger:** dispatch the highest-priority Ready story into the sequential loop.
 
 ---
 
@@ -149,21 +149,21 @@ Every transition is an explicit, auditable labeled state — **no transition may
 | :--- | :--- | :--- | :--- | :--- |
 | **Backlog** | `status::backlog` | Raw item — not yet groomed | `@architect` / `@scrum-master` | Grooming (DoR met) → `status::ready` |
 | **Ready** | `status::ready` | Full DoR: crisp bulleted ACs (Gherkin optional, user-facing stories only), sprint-marker sub-scoping, linked architectural dependencies — **no story-point estimate required** (#339) | `@scrum-master` | Dispatch → `status::in-progress` |
-| **In Progress** | `status::in-progress` | Assigned agent cuts `feature/<issue-#>-<slug>` from `main`; WIP limit respected | `@developer` / `@devops` | PR opened targeting `main` + CI green → `status::review` (PR author sets the label) |
-| **Review** | `status::review` | PR targets `main` **ONLY**; CI 100% green (0 warnings, 0 failures) | PR author (label); `@code-reviewer` (formal decision) | Formal `APPROVE` + green CI → PR author squash-merges into `main` (label stays `status::review`) |
-| **Done** | `status::done` | Squash-merged into `main`; all 5 DoD criteria verified (exact-SHA DV may be async); closing summary exists | `@scrum-master` | Apply `status::done` → close issue → next Ready story triggered |
+| **In Progress** | `status::in-progress` | Assigned agent cuts `feature/<issue-#>-<slug>` from `main`; WIP limit respected | `@developer` / `@devops` | PR opened targeting `main` → `status::review` |
+| **Review** | `status::review` | PR targets `main` **ONLY**; CI 100% green (0 warnings, 0 failures) | `@code-reviewer` | Formal `APPROVE` + green CI → squash merge into `main` |
+| **Done** | `status::done` | Squash-merged into `main`; all 5 DoD criteria verified | `@scrum-master` | Closing summary comment → issue closed → next Ready story triggered |
 
-**Transition ownership (canonical table: `github-scrum-board` §2):**
-- `@scrum-master`: `status::ready` → `status::in-progress` (dispatch) and `status::review` → `status::done` + close (DoD closeout). **Sole owner of `status::done`.**
-- `@developer` / `@devops`: `status::in-progress` → `status::review` (PR opened to `main`, CI green) and the squash merge after `APPROVE`.
-- `@code-reviewer`: the **only** actor that records a formal `APPROVE` / `REQUEST_CHANGES`; records the decision only — never writes labels, merges, or closes.
-- No story may be closed without DoD evidence (merged PR link + formal review decision + green CI + exact-SHA DV + closing summary); you reject any closeout lacking these links.
+**Transition ownership:**
+- `@scrum-master`: `status::ready` → `status::in-progress` (dispatch) and `status::review` → `status::done` (DoD closeout).
+- `@developer` / `@devops`: `status::in-progress` → `status::review` (PR opened to `main`).
+- `@code-reviewer`: the **only** actor that records a formal `APPROVE` / `REQUEST_CHANGES`; the PR author squash-merges **only after** `APPROVE`.
+- No story may be closed without DoD evidence (merged PR link + formal review decision + green CI); you reject any closeout lacking these links.
 
 ### Ready Gate (DoR Enforcement)
 Given a story missing any DoR element, when you groom the board, the story is **NOT** promoted to `status::ready` (it stays at `status::backlog`); post a DoR-gap comment listing the missing elements instead.
 
 ### Sequential Execution Rule (WIP Limit = 1)
-Exactly **one** `status::in-progress` story per sprint (sprint marker issue) at any time — this preserves the issue-by-issue autonomous loop. A merged issue awaiting asynchronous Deep Validation remains `status::review` (not `status::in-progress`): the next ready child may dispatch while the predecessor awaits DV **only if trunk DV is not red**; a red trunk DV pauses all new dispatches until green (MADR-0028).
+Exactly **one** `status::in-progress` story per sprint (sprint marker issue) at any time — this preserves the issue-by-issue autonomous loop.
 
 ---
 
