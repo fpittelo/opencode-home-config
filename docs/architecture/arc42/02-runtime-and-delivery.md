@@ -17,21 +17,19 @@ sequenceDiagram
     participant CR as @code-reviewer (@devfpittelo)
     participant GH as GitHub (board + CI)
 
-    SM->>GH: Pick first open status::ready child in marker sub-issue order (DoR check, WIP limit 1)
+    SM->>GH: Pick next status::ready issue (DoR check, WIP limit 1)
     SM->>GH: label → status::in-progress + kickoff comment
     DEV->>GH: branch feature/<issue#>-<slug> off main
     DEV->>DEV: implement (TDD where applicable) + local pre-flight (0 warnings)
     DEV->>GH: open PR → main (Resolves #N)
-    DEV->>GH: label → status::review (PR targets main, required CI green)
-    CR->>GH: inspect diff, verify ACs, record formal decision only (as @devfpittelo)
-    DEV->>GH: squash-merge PR into main after APPROVE + green CI (label stays status::review)
-    SM->>GH: verify 5-point DoD incl. exact-SHA DV, post closing summary, label → status::done, close issue
-    SM->>SM: trigger next Ready story (WIP limit 1; only if trunk DV is not red)
+    SM->>GH: label → status::review
+    CR->>GH: inspect diff, verify ACs, formal APPROVE (as @devfpittelo)
+    DEV->>GH: squash-merge PR into main
+    SM->>GH: verify 5-point DoD, close issue (status::done)
+    SM->>SM: trigger next Ready story (WIP limit 1)
 ```
 
-**Postconditions:** issue closed with full traceability (squash SHA, PR, CI run, review links); `main` advanced by exactly one squash commit. The PR author never sets `status::done`; `@scrum-master` is the sole closeout owner (canonical transition table: `github-scrum-board` §2).
-
-**Asynchronous Deep Validation (MADR-0028):** a merged issue awaiting DV evidence remains `status::review`; the next issue may dispatch while the predecessor awaits DV **only if trunk DV is not red**. A red trunk DV pauses all new dispatches (fail-closed) until green. No issue is set to `status::done` or closed until all five DoD criteria, including exact-SHA DV and the closing summary, exist.
+**Postconditions:** issue closed with full traceability (squash SHA, PR, CI run, review links); `main` advanced by exactly one squash commit.
 
 **Failure modes:** pre-flight or CI failure → developer self-remediation (max 3 attempts, then `blocker::active` escalation to @architect per the circuit breaker).
 

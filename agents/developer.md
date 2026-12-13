@@ -93,24 +93,23 @@ Execute assigned sprint issues with complete autonomy using this sequential flow
 
 ```mermaid
 flowchart TD
-    A["1. Pick Issue assigned by @scrum-master\n(already status::in-progress)"] --> B["2. git checkout main && git pull --ff-only\ngit checkout -b feature/<issue-#>-slug main"]
+    A["1. Pick Issue assigned by @scrum-master\n(Set status::in-progress)"] --> B["2. git checkout main && git pull --ff-only\ngit checkout -b feature/<issue-#>-slug main"]
     B --> C["3. TDD Cycle\n- Write failing test (Red)\n- Write minimal passing code (Green)\n- Refactor (Clean)"]
     C --> D["4. Local Pre-Flight Check\nbash harness/run.sh python/rust\n+ language-specific gates"]
-    D -->|Pass| E["5. Push branch & Open PR targeting main\n(Resolves #<issue-#>, set status::review when CI green)"]
+    D -->|Pass| E["5. Push branch & Open PR targeting main\n(Resolves #<issue-#>, set status::review)"]
     D -->|Fail <= 3 attempts| C
     D -->|Fail > 3 attempts| ESC["Circuit Breaker: Add blocker::active\nEscalate to @architect"]
     E --> F["6. Verify Clean CI (0 warnings/failures)\nTag @code-reviewer for formal review"]
     F --> G{"@code-reviewer Decision"}
     G -->|REQUEST_CHANGES| C
     G -->|APPROVE| H["7. Squash Merge into main\n(GITHUB_merge_pull_request)"]
-    H --> I["8. Local Cleanup & Handoff\ngit checkout main && git pull\ngit branch -d feature/<issue-#>-slug\nLeave status::review -> notify @scrum-master\n(SM sets status::done after 5-point DoD)"]
+    H --> I["8. Local Cleanup & Handoff\ngit checkout main && git pull\ngit branch -d feature/<issue-#>-slug\nSet status::done -> notify @scrum-master"]
 ```
 
 ### Handoff Contract (Board State Machine)
 - Pick **only** issues assigned to you and labeled `status::in-progress` by `@scrum-master` — never self-dispatch a `status::backlog`/`status::ready` story.
 - Cut your branch as `feature/<issue-#>-<slug>` from `main`; your **PR targets `main` ONLY**.
 - Set `status::review` when the PR is open and CI is green; **never merge without a formal `APPROVE`** from `@code-reviewer` (on `REQUEST_CHANGES`, return to the TDD cycle).
-- After `APPROVE` + green CI you squash-merge, then **leave the issue at `status::review`** — you never set `status::done`. `@scrum-master` alone verifies all five DoD criteria, posts the closing summary, sets `status::done`, and closes the issue (canonical table: `github-scrum-board` §2).
 
 ### 1. Remote Sync & Branching
 Always sync with remote `main` before creating your feature branch:
@@ -149,7 +148,7 @@ ruff check . && black --check . && isort --check-only . && mypy --strict . && py
 
 ### 5. Open PR Targeting `main`
 - Push the branch and open a PR targeting `main` using `GITHUB_create_pull_request`.
-- PR body must reference the issue (`Resolves #<issue-#>`). Update issue label to `status::review` once required CI is green.
+- PR body must reference the issue (`Resolves #<issue-#>`). Update issue label to `status::review`.
 - Verify GitHub Actions CI runs cleanly with 0 warnings and 0 failures.
 
 ### 6. Squash Merge Ownership & Handoff
@@ -159,7 +158,7 @@ ruff check . && black --check . && isort --check-only . && mypy --strict . && py
     ```bash
 git checkout main && git pull --ff-only origin main && git branch -d feature/<issue-#>-<slug>
     ```
-  - Do **not** update the issue to `status::done` — leave it at `status::review` and hand off to `@scrum-master` for the 5-point DoD closeout (SM alone sets `status::done` and closes; canonical table: `github-scrum-board` §2).
+  - Update issue to `status::done` and hand off to `@scrum-master` for DoD closeout.
 
 ---
 
