@@ -76,10 +76,10 @@ flowchart TD
         S2["2. @developer creates feature branch off main"]
         S3["3. Strict TDD cycle (Red -> Green -> Refactor)"]
         S4["4. Local pre-flight check (0 warnings, 0 failures)"]
-        S5["5. Open PR to main (status::review)"]
-        S6["6. @code-reviewer inspects PR & approves on GitHub"]
-        S7["7. @developer squash-merges into main (status::done)"]
-        S8["8. @scrum-master verifies DoD, closes issue & triggers next"]
+        S5["5. Author opens PR to main + sets status::review (CI green)"]
+        S6["6. @code-reviewer inspects PR & records formal decision only"]
+        S7["7. Author squash-merges into main (stays status::review)"]
+        S8["8. @scrum-master verifies 5-point DoD, sets status::done, closes & triggers next"]
         S1 --> S2 --> S3 --> S4 --> S5 --> S6 --> S7 --> S8 --> S1
     end
 
