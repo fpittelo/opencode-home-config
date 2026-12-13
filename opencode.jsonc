@@ -66,15 +66,24 @@
     // separation-of-duties (SoD). The primary GITHUB server acts as @fpittelo, and
     // one server instance can only carry one token/identity.
     // #109: native binary transport (same pinned build as GITHUB, installed by
-    // install.sh). #107 toolset restriction preserved on the binary transport:
-    // --toolsets=context,repos,pull_requests — 33 tools / ~81 KB vs 46 / ~124 KB
-    // default (−35% schema, #106 baseline; re-measured on v2.2.0). Review work
-    // needs no issues/labels toolsets.
+    // install.sh). #107 toolset restriction preserved on the binary transport.
+    // #526 (MADR-0022 addendum 2026-12-13): the `issues` toolset is added so
+    // @code-reviewer can read the linked issue's Acceptance Criteria
+    // independently before scope assessment — 33 → 43 tools on the pinned
+    // v2.2.0 inventory (10 `issues` tools: 6 read-only + 4 write-capable:
+    // issue_write, add_issue_comment, sub_issue_write, update_issue_comment).
+    // Those four are denied at the tool level in agents/code-reviewer.md AFTER
+    // the namespace allow (last-match-wins); no `--read-only` (it would strip
+    // the mandatory PR review tools) and no `--features`. The exact toolset
+    // set, the deny set/order and both flag bans are machine-pinned by gate 9
+    // (check_coach_exclusivity.py); any pin bump, feature flag or upstream
+    // toolset-composition change requires re-enumerating the WHOLE
+    // reviewer-exposed write surface before approval.
     "GITHUB_CODE_REVIEWER": {
       "type": "local",
       "command": [
         "{env:HOME}/.local/bin/github-mcp-server",
-        "stdio", "--toolsets=context,repos,pull_requests"
+        "stdio", "--toolsets=context,repos,pull_requests,issues"
       ],
       "environment": {
         "GITHUB_PERSONAL_ACCESS_TOKEN": "{env:GITHUB_TOKEN_CODE_REVIEWER}"
