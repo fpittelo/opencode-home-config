@@ -31,7 +31,11 @@ BASH = shutil.which("bash") or "/bin/bash"
 
 # The full native Python gate toolchain (pytest-cov is probed separately via
 # the project interpreter, mirroring run.sh's python_native_tools_ok).
-PYTHON_TOOLS = ("ruff", "black", "mypy", "pytest")
+PYTHON_TOOLS = ("ruff", "black", "isort", "mypy", "pytest")
+
+# The published Python gate contract (#525): both gate paths execute the same
+# five-tool chain in this order.
+PYTHON_GATE_ORDER = ("ruff", "black", "isort", "mypy", "pytest")
 
 
 def write_tool(bin_dir: Path, name: str, log: Path, exit_code: int = 0) -> None:
@@ -171,7 +175,7 @@ class NativeGateTests(unittest.TestCase):
         venv_bin = root / ".venv" / "bin"
         log = root / "gate.log"
         # Complete toolchain except mypy.
-        for tool in ("ruff", "black", "pytest", "python"):
+        for tool in ("ruff", "black", "isort", "pytest", "python"):
             write_tool(venv_bin, tool, log)
 
         proc = run_harness("python", "gate", root, [venv_bin])
@@ -179,6 +183,60 @@ class NativeGateTests(unittest.TestCase):
         self.assertEqual(proc.returncode, 3, proc.stdout + proc.stderr)
         self.assertIn("toolchain incomplete", proc.stderr)
         self.assertIn("refusing to use host PATH tools", proc.stderr)
+
+    def test_gate_exits_3_when_isort_missing(self) -> None:
+        """AC3 (#525): a missing project-.venv isort fails closed with exit 3."""
+        root = Path(tempfile.mkdtemp())
+        venv_bin = root / ".venv" / "bin"
+        log = root / "gate.log"
+        # Complete toolchain except isort.
+        for tool in ("ruff", "black", "mypy", "pytest", "python"):
+            write_tool(venv_bin, tool, log)
+
+        proc = run_harness("python", "gate", root, [venv_bin])
+
+        self.assertEqual(proc.returncode, 3, proc.stdout + proc.stderr)
+        self.assertIn("toolchain incomplete", proc.stderr)
+        self.assertIn("isort", proc.stderr)
+        self.assertIn("refusing to use host PATH tools", proc.stderr)
+
+    def test_gate_runs_contract_tool_order(self) -> None:
+        """AC1 (#525): ruff -> black -> isort -> mypy -> pytest, natively."""
+        root = Path(tempfile.mkdtemp())
+        venv_bin = root / ".venv" / "bin"
+        log = root / "order.log"
+        for tool in (*PYTHON_TOOLS, "python"):
+            write_tool(venv_bin, tool, log)
+
+        proc = run_harness("python", "gate", root, [venv_bin])
+
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        invoked = [
+            line.split("|", 1)[0]
+            for line in read_log(log)
+            if line.split("|", 1)[0] in PYTHON_GATE_ORDER
+        ]
+        self.assertEqual(invoked, list(PYTHON_GATE_ORDER))
+
+    def test_isort_resolves_from_project_venv_not_host_path(self) -> None:
+        """AC4 (#525): a host-PATH isort lookalike is never used."""
+        root = Path(tempfile.mkdtemp())
+        venv_bin = root / ".venv" / "bin"
+        venv_log = root / "venv.log"
+        for tool in (*PYTHON_TOOLS, "python"):
+            write_tool(venv_bin, tool, venv_log)
+        # A host isort that would fail the gate if it were ever selected.
+        host_bin = root / "hostbin"
+        host_log = root / "host.log"
+        write_tool(host_bin, "isort", host_log, exit_code=1)
+
+        proc = run_harness("python", "gate", root, [host_bin, venv_bin])
+
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        self.assertEqual(read_log(host_log), [], "host isort must never run")
+        self.assertIn(
+            "isort", {line.split("|", 1)[0] for line in read_log(venv_log)}
+        )
 
 
 class ContainerFallbackTests(unittest.TestCase):
@@ -217,6 +275,37 @@ class ContainerFallbackTests(unittest.TestCase):
         )
         self.assertEqual(
             read_log(docker_log), [], "hardcoded docker invocation in run.sh"
+        )
+
+    def test_container_gate_runs_isort_between_black_and_mypy(self) -> None:
+        """AC2 (#525): the container chain carries the same isort invocation at
+        the same position as the native gate."""
+        root = Path(tempfile.mkdtemp())
+        (root / "pyproject.toml").write_text(
+            "[project]\nname = 'fixture'\n", encoding="utf-8"
+        )
+        bin_dir = root / "mockbin"
+        log = root / "podman.log"
+        write_arg_logger(bin_dir, "podman", log)
+
+        proc = run_harness("python", "gate", root, [bin_dir])
+
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        # The runtime stub logs one argv element per line, so the multi-line
+        # `bash -c` payload is reassembled by joining the log.
+        script = "\n".join(read_log(log))
+        commands = (
+            "ruff check .",
+            "black --check .",
+            "isort --check-only .",
+            "mypy --strict .",
+            "pytest -W error",
+        )
+        positions = [script.index(command) for command in commands]
+        self.assertEqual(
+            positions,
+            sorted(positions),
+            f"container gate order drifted from the contract: {script}",
         )
 
     def test_runtime_token_is_env_overridable(self) -> None:
