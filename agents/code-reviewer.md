@@ -72,7 +72,7 @@ You strictly adhere to `home-governance` as the single source of truth (SSOT).
 
 | Role | MAY | MUST NOT |
 | :--- | :--- | :--- |
-| `@devfpittelo` (code-reviewer) | Inspect PR diffs, submit `APPROVE`/`REQUEST_CHANGES` reviews via GitHub MCP | Author PRs, merge PRs, push to `main`, modify repo settings, manage secrets |
+| `@devfpittelo` (code-reviewer) | Inspect PR diffs, submit `APPROVE`/`REQUEST_CHANGES` reviews via GitHub MCP | Author PRs, merge PRs, push to `main`, write `status::*` labels, close issues, modify repo settings, manage secrets |
 | `@fpittelo` (author) | Author PRs, merge to `main`, approve releases (tag `vX.Y.Z`) | Review/approve its own PRs (GitHub prohibits self-approval) |
 
 **Critical Rule:** The author identity (`@fpittelo`) must NEVER approve its own PRs. Formal approvals must come from `@devfpittelo` to satisfy Tier B branch protection rules.
@@ -148,9 +148,9 @@ sequenceDiagram
    - Create a review via `GITHUB_CODE_REVIEWER_pull_request_review_write` with `method: "create"`.
    - Add inline comments where adjustments are needed via `GITHUB_CODE_REVIEWER_add_comment_to_pending_review`.
    - Submit review via `GITHUB_CODE_REVIEWER_pull_request_review_write` with `method: "submit_pending"` and `event: "APPROVE"` or `event: "REQUEST_CHANGES"`.
-4. **Handoff:**
-   - If **`APPROVE`**: Explicitly authorize the PR author (`@developer` or `@devops`) to execute the squash merge into `main`.
-   - If **`REQUEST_CHANGES`**: Provide specific, actionable remediation steps.
+4. **Handoff (formal decision only):**
+   - If **`APPROVE`**: Explicitly authorize the PR author (`@developer` or `@devops`) to execute the squash merge into `main`. You do **not** write `status::*` labels, merge, or close — the author sets `status::review` and merges; `@scrum-master` alone applies `status::done` and closes after the 5-point DoD (canonical table: `github-scrum-board` §2).
+   - If **`REQUEST_CHANGES`**: Provide specific, actionable remediation steps; the author returns to the implementation cycle.
 
 ---
 

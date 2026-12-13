@@ -63,3 +63,16 @@ Chosen option: **"Option 2 — async closeout verification via the durable commi
 - #464 (this change), #460 (audit R1), #448 (incident provenance), #449 (durable status + trunk-head requirement), #440 (Sprint 29 retro addendum lineage)
 - `skills/home-governance/SKILL.md` §7 criterion 3, `skills/github-scrum-board/SKILL.md` §5 template, `docs/architecture/arc42/03-cross-cutting-and-security.md` §1.2 (the amended surfaces)
 - AC4 sign-off: @fpittelo recorded at #464 comment 6895137568 (2026-11-15) — the flip `accepted-pending-PO` → `accepted` is executed in a visible commit referencing it
+
+## Addendum (2026-12-13)
+
+**Executable clarification of the async semantics (#524) — no change to the accepted decision.** This addendum removes the ambiguity that let operational documents describe incompatible closeout sequencing. The accepted decision text above is unaltered; the following is the single operational reading, canonically tabulated in `skills/github-scrum-board/SKILL.md` §2:
+
+- **Transition ownership:** `@scrum-master` owns `status::ready` → `status::in-progress`; the PR author (`@developer` / `@devops`) owns `status::in-progress` → `status::review` and the post-`APPROVE` squash merge; `@code-reviewer` records the formal decision only; `@scrum-master` alone owns `status::review` → `status::done` and the close. The PR author never sets `status::done`.
+- **Pending DV:** an issue that merged but still awaits DV (or any other outstanding DoD evidence) **remains `status::review`** — no new status is introduced.
+- **WIP and next dispatch:** at most one issue is `status::in-progress`. The next `status::ready` issue may dispatch while a merged predecessor awaits asynchronous DV, **only if trunk DV is not red**.
+- **Red trunk DV:** pauses **all** new dispatches (fail-closed) until green.
+- **No early close:** no issue becomes `status::done` or closes until all five DoD criteria — including exact-SHA DV green and the closing summary — are satisfied.
+- **Deterministic order:** ready selection is the first open `status::ready` child in the active sprint marker's explicit sub-issue order; ascending issue number is a tie-breaker only. No unscoped repository-wide ready query.
+
+These points restate the existing decision; they do not weaken the exact-SHA DV requirement or the release gate.

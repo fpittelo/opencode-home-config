@@ -170,8 +170,8 @@ All AI agents function collaboratively as members of the **HOME SCRUM Team**:
 3. **TDD Cycle (Red-Green-Refactor):** `@developer` writes failing tests first, watches them fail, writes minimal passing code, and refactors.
 4. **Local Pre-Flight Quality Gate:** Must pass `ruff`, `black`, `isort`, `mypy --strict`, and `pytest -W error` locally.
 5. **Self-Remediation Circuit Breaker:** Agents are capped at **3 consecutive attempts** to fix pre-flight or CI failures before escalating with `blocker::active`.
-6. **Single-Owner PR Merge Protocol:** Assigned agent opens PR targeting `main` (`status::review`). Once `@code-reviewer` gives formal approval on GitHub and CI is green, the PR author merges into `main` via squash-and-merge and sets `status::done`.
-7. **Autonomous Handoff & DoD Verification:** `@scrum-master` verifies all 5 DoD criteria, posts a closing summary comment, closes the issue, and immediately triggers the next prioritized `status::ready` issue.
+6. **Single-Owner PR Merge Protocol:** The PR author opens the PR targeting `main` and sets `status::review` once required CI is green. `@code-reviewer` records the formal review decision only. After a formal `APPROVE` **and** green CI, the PR author squash-merges into `main` and **does not** set `status::done` (canonical transition table: `github-scrum-board` §2).
+7. **Autonomous Handoff & DoD Verification:** `@scrum-master` verifies all 5 DoD criteria, posts a closing summary comment, sets `status::done`, and closes the issue. Dispatch order is deterministic: the first open `status::ready` child in the active sprint marker's explicit sub-issue order (ascending issue number only as tie-breaker). A merged issue awaiting asynchronous Deep Validation remains `status::review`; the next issue may dispatch only while trunk DV is not red — red trunk DV pauses all new dispatches (fail-closed, MADR-0028).
 8. **Release:** When all sprint deliverables are merged into `main`, `@architect` & `@devops` solicit the single `@fpittelo` release approval (Rule 5); `@devops` then tags `vX.Y.Z` on `main` and publishes the GitHub Release via native `gh release create` (MADR-0020) — no promotion PRs exist (MADR-0017).
 
 ### Parallel-Session Governance
@@ -194,6 +194,8 @@ An issue is **Done** and may only be closed when:
 3. GitHub Actions CI pipeline completed with **0 warnings and 0 failures**, and Deep Validation green on the **exact trunk head** being closed — verified **async via the durable deletion-evident `deep-validation` commit status on the merge commit** (the status is the run-anchored record for that exact sha; MADR-0028, `accepted` — PO sign-off recorded at #464 comment 6895137568). **Non-blocking for the next dispatch**; a RED DV on trunk **pauses new dispatches (fail-closed)** until green; the release gate (Rule 5 pre-tag) still requires DV green on the exact tagged sha. Provenance: #440 Sprint 29 retro addendum → #449 PR #455 (durable status) → MADR-0028 (async semantics — the strengthened commitment is amended, not silently weakened); the operational form of this criterion is the closeout template in `github-scrum-board` §5.
 4. `@code-reviewer` approval is explicitly documented on the PR.
 5. Deliverable and PR link are documented in the closing summary comment on the GitHub issue.
+
+**Closeout ownership:** only `@scrum-master` applies `status::done` and closes the issue — after all five criteria and the closing summary exist. The PR author never sets `status::done`; a merged issue awaiting asynchronous Deep Validation (or any other outstanding DoD evidence) remains `status::review`. The canonical per-transition owner table is `github-scrum-board` §2.
 
 **Pending-PO exception:** a pending-PO one-click acceptance does not hold DoD closeout — close with an explicit `pending-PO` note per the `github-scrum-board` skill §5 (precedent #180/#181); the five criteria above remain the rejection gate for closeouts lacking DoD evidence.
 
