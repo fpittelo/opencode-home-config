@@ -49,6 +49,32 @@ Every repository maintains this standardized label schema:
 
 **Workflow state SSOT (MADR-0013):** the five `status::*` labels above are the authoritative board state, applied in order `status::backlog` → `status::ready` → `status::in-progress` → `status::review` → `status::done`. `status::todo` is **retired** — do not apply it to new or existing issues; sweep any reappearance during board hygiene.
 
+### Canonical Transition Ownership (SSOT for all operational documents)
+
+This table is the **canonical operational transition contract**; `home-governance`, the agent specifications, and arc42 §1.1 must match it. Each transition has **exactly one owner** — no document may assign the same transition to another actor.
+
+| From → To | Sole owner | Condition |
+| :--- | :--- | :--- |
+| `status::ready` → `status::in-progress` | `@scrum-master` | Deterministic dispatch order (below) and WIP=1 hold (no other `status::in-progress` in the sprint). |
+| `status::in-progress` → `status::review` | PR author (`@developer` / `@devops`) | PR targets `main` **and** the required CI is green. |
+| Formal review decision (`APPROVE` / `REQUEST_CHANGES`) | `@code-reviewer` | Records the decision only — never writes labels, never merges, never closes. |
+| Squash merge into `main` | PR author (`@developer` / `@devops`) | Only after `@code-reviewer` formal `APPROVE` **and** green CI. The author **does not** set `status::done`. |
+| `status::review` → `status::done` + issue close | `@scrum-master` | All five DoD criteria verified (including exact-SHA Deep Validation) **and** the closing summary comment exists. |
+
+The five-state taxonomy gains **no new status**: a merged issue awaiting asynchronous Deep Validation (or any other outstanding DoD evidence) **remains `status::review`** until `@scrum-master` closes it out.
+
+### Deterministic Dispatch Order
+
+When selecting the next issue, `@scrum-master` dispatches **the first open `status::ready` child in the active sprint marker's explicit sub-issue order**. Ascending issue number is used **only as a tie-breaker** when the marker has no explicit order. Never query an unscoped repository-wide `status::ready` list — the active sprint marker's sub-issues are the selection universe (MADR-0013).
+
+### Asynchronous DV & WIP=1 (MADR-0028, executable form)
+
+- **WIP=1:** at most **one** issue is `status::in-progress` at any time.
+- **Async verification:** DoD verification of Deep Validation reads the durable deletion-evident `deep-validation` commit status on the merge commit; closeout does **not** wait for a fresh DV run.
+- **Next dispatch while pending:** the next `status::ready` issue **may** dispatch while a merged predecessor still awaits asynchronous DV, **provided trunk DV is not red** (the predecessor remains `status::review`).
+- **Red trunk DV:** a red `deep-validation` status on trunk **pauses all new dispatches (fail-closed)** until green.
+- **No early done/close:** no issue becomes `status::done` or closes until **all five DoD criteria**, including exact-SHA DV green and the closing summary, are satisfied.
+
 ---
 
 ## 3. GitHub Issue Specification Templates
@@ -103,14 +129,14 @@ As a [user/athlete], I want to [action] so that [expected outcome/value].
 
 ## 5. DoD Closeout Comment Template
 
-When closing an issue upon squash merge into `main`, **`@scrum-master`** posts this closing comment:
+Once a squash merge into `main` is complete, **`@scrum-master`** — and only `@scrum-master` — verifies the five DoD criteria, posts this closing comment, applies `status::done`, and closes the issue. The PR author leaves the issue at `status::review`.
 
 ```markdown
 ### 🏁 Definition of Done (DoD) Verification Summary
 
 - [x] **Acceptance Criteria:** All acceptance criteria fulfilled and verified against test suite.
 - [x] **Branching & Merge:** Feature branch squash-merged into `main` via PR #<PR_NUMBER>.
-- [x] **CI Pipeline & Deep Validation:** CI 100% clean GitHub Actions run (0 warnings, 0 failures) **and Deep Validation green on the exact trunk head** — verified via the durable deletion-evident `deep-validation` commit status on the merge commit (`gh api repos/<owner>/<repo>/statuses/<head-sha>` — context `deep-validation`; the status is the run-anchored record for that exact sha, #449). **Async (MADR-0028, `accepted` — PO sign-off #464 comment 6895137568):** this verification does **not** block the next dispatch — a RED DV on trunk **pauses new dispatches (fail-closed)** until green; the release gate (Rule 5 pre-tag) still requires DV green on the exact tagged sha. Provenance: the Sprint 29 retro addendum #440 (closeout gated on CI Pipeline only missed 8 consecutive red DV heads while the leak sat in history — #448/#449; the commitment is amended by MADR-0028, not silently weakened).
+- [x] **CI Pipeline & Deep Validation:** CI 100% clean GitHub Actions run (0 warnings, 0 failures) **and Deep Validation green on the exact trunk head** — verified from the durable deletion-evident `deep-validation` commit status on the merge commit (context `deep-validation`; the status is the run-anchored record for that exact sha, #449). Read it from the report-only `dod-closeout` signal line and the durable status via GitHub read tooling — **never via `gh api`**, which is root-denied for every agent (MADR-0022 C5). **Async (MADR-0028, `accepted` — PO sign-off #464 comment 6895137568):** a merged issue awaiting this evidence **remains `status::review`**; this verification does **not** block the next dispatch, provided trunk DV is not red — a RED DV on trunk **pauses all new dispatches (fail-closed)** until green; the release gate (Rule 5 pre-tag) still requires DV green on the exact tagged sha. Provenance: the Sprint 29 retro addendum #440 (closeout gated on CI Pipeline only missed 8 consecutive red DV heads while the leak sat in history — #448/#449; the commitment is amended by MADR-0028, not silently weakened).
 - [x] **Code Review:** Formal `APPROVE` decision documented by `@code-reviewer`.
 - [x] **Traceability:** PR and commits linked to Issue #<ISSUE_NUMBER>.
 
@@ -121,7 +147,7 @@ When closing an issue upon squash merge into `main`, **`@scrum-master`** posts t
 
 On every squash merge into `main`, the report-only `dod-closeout` workflow (`.github/workflows/dod-closeout.yml`) re-verifies the five machine-derivable DoD facts on the pushed trunk sha — squash merge into `main`, CI Pipeline check runs green, the durable `deep-validation` commit status green (bounded window; a not-yet-published status renders `pending`, never failure — MADR-0028), the formal `APPROVE` by the genuine `@devfpittelo` identity (login AND id, #423 parity), and the native issue↔PR closing linkage — and posts/updates **one machine-derived line** on the linked issue (hidden marker, at most one comment per issue):
 
-- **Green signal (✅):** all five facts verified — `@scrum-master` closes the issue after posting the closing-summary template above. The signal does not replace criterion 5 (the closing summary) and is **never the DoD gate**: it is a signal that does not close the DoD gate.
+- **Green signal (✅):** all five facts verified — `@scrum-master` posts the closing-summary template above, applies `status::done`, and closes the issue. The signal does not replace criterion 5 (the closing summary) and is **never the DoD gate**: it is a signal that does not close the DoD gate.
 - **Failure / `pending` / `unknown` signal (⚠️):** an exception under the existing impediment protocol — verify the outstanding fact(s) manually before any close (the `deep-validation` commit status remains the DV verdict of record, MADR-0028); no issue may be closed on a non-green signal.
 - The workflow is strictly report-only: it never closes issues, never writes labels/statuses/check runs and never blocks a merge or dispatch; the 5 DoD criteria are unchanged (`home-governance` §7 — SSOT).
 
@@ -147,7 +173,7 @@ When a story's acceptance criteria are all fulfilled **except** a pending-PO one
   - Remote branch deletion is a bash operation (`git push origin --delete <branch>`), not an MCP tool — **owned autonomously by `@scrum-master` since #344** (allowlist pattern `git push origin --delete *`), for merged feature-branch cleanup only.
   - All writes follow the MCP Write-Verification Pattern (separated calls + fresh-read verification).
 - **Privileged fallback path (#304, proven 2026-10-13; owned autonomously by `@scrum-master` since #344):** when MCP write paths fail (schema rejection or silent field stripping), use the `gh` CLI with inline env injection — `GH_TOKEN="${GITHUB_PERSONAL_ACCESS_TOKEN}" gh <command>` (shell assignment, NOT the `env` command, which is denied as a root-tail wrapper prefix — MADR-0029, #475). Proven sufficient for issue labels (`gh issue edit`) and repo-wide verification (`gh issue list` / `gh pr list`). **Label-definition CRUD (`gh label create/delete`) is NOT covered by the `@scrum-master` bash allowlist** (`gh issue *`, `gh pr *`, `git push origin --delete *` only) — label-definition changes route to `@architect`/`@devops`, unless a future permission decision consciously extends the allowlist.
-- **`gh pr edit` is broken for label writes (#304):** it fails with a GraphQL project-cards deprecation error. Use `gh api` REST calls instead: `gh api -X DELETE repos/<owner>/<repo>/issues/<n>/labels/<label>` and `gh api -X POST repos/<owner>/<repo>/issues/<n>/labels -f labels[]=<label>`.
+- **Label writes — permitted paths only (#304, #524):** `GITHUB_issue_write` separated calls plus fresh-read verification are the **primary** path (MCP Write-Verification Pattern above). `gh pr edit` is broken for label writes (#304) and `gh api *` is root-denied for every agent (MADR-0022 C5) — **never use `gh api` for closeout or label fallback**. The only documented CLI issue-label fallback is the permitted `gh issue edit` family, covered by the `@scrum-master` `gh issue *` allowlist: `gh issue edit <n> --add-label <label>` / `gh issue edit <n> --remove-label <label>`.
 
 ---
 
