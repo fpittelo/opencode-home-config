@@ -50,6 +50,18 @@ comma-split value as a SET equals code_security/secret_protection/dependabot
 removed-server case; two positive controls prove the valid config and a
 reordered toolset value pass.
 
+The GITHUB_CODE_REVIEWER `issues` read posture is pinned the same way (#526,
+MADR-0022 addendum 2026-12-13): the server exists enabled, launches
+``github-mcp-server``, carries exactly one ``--toolsets=`` whose SET equals
+{context, repos, pull_requests, issues} (a reordered CSV passes; a dropped
+``issues`` fails), carries neither ``--features`` nor ``--read-only``, and
+exactly four issue-write tool denies (``issue_write``, ``add_issue_comment``,
+``sub_issue_write``, ``update_issue_comment``) exist ONLY in code-reviewer.md,
+after the ``GITHUB_CODE_REVIEWER_*: allow`` line and in that exact order
+(last-match-wins). Negative cases cover each missing deny, a wrong value, a
+reordered pair, a deny before the allow, a deny in another agent, a
+root-level tool-specific key, and an unknown reviewer tool key.
+
 Run:
     python3 harness/config-validation/test_check_coach_exclusivity.py
 """
@@ -96,6 +108,22 @@ NAMESPACE_CASES = {
 # GITHUB_PROJECTS (#400) retired with the Projects v2 namespace.
 PARTIAL_ALLOW_CASES = {}
 
+# #526 (MADR-0022 addendum 2026-12-13): the reviewer server exposes exactly
+# these four toolsets — `issues` is added for independent AC reads.
+REVIEWER_TOOLSETS = ("context", "repos", "pull_requests", "issues")
+REVIEWER_COMMAND = (
+    "{env:HOME}/.local/bin/github-mcp-server",
+    "stdio",
+    "--toolsets=context,repos,pull_requests,issues",
+)
+# Required issue-write denies, in mandated order (last-match-wins).
+REVIEWER_DENY_KEYS = (
+    "GITHUB_CODE_REVIEWER_issue_write",
+    "GITHUB_CODE_REVIEWER_add_issue_comment",
+    "GITHUB_CODE_REVIEWER_sub_issue_write",
+    "GITHUB_CODE_REVIEWER_update_issue_comment",
+)
+
 AGENT_NAMES = (
     "architect",
     "coach",
@@ -127,6 +155,10 @@ def valid_agent_rules(name: str) -> dict[str, str]:
         partial = partials.get(f"{name}.md")
         if partial:
             rules.update(partial)
+    # #526: the reviewer tool-level denies follow the namespace wildcard.
+    if f"{name}.md" == "code-reviewer.md":
+        for key in REVIEWER_DENY_KEYS:
+            rules[key] = "deny"
     return rules
 
 
@@ -141,7 +173,7 @@ GITHUB_SECURITY_COMMAND = (
 
 
 def valid_mcp() -> dict[str, object]:
-    """Canonical MCP topology: one enabled COACH_MAIN plus GITHUB_SECURITY."""
+    """Canonical MCP topology: COACH_MAIN, GITHUB_SECURITY, reviewer, OpenRouter."""
     return {
         "COACH_MAIN": {
             "type": "local",
@@ -160,6 +192,15 @@ def valid_mcp() -> dict[str, object]:
             "command": list(GITHUB_SECURITY_COMMAND),
             "environment": {
                 "GITHUB_PERSONAL_ACCESS_TOKEN": "{env:GITHUB_PERSONAL_ACCESS_TOKEN}"
+            },
+            "enabled": True,
+        },
+        # #526: the reviewer server reads issues, denies every issue write.
+        "GITHUB_CODE_REVIEWER": {
+            "type": "local",
+            "command": list(REVIEWER_COMMAND),
+            "environment": {
+                "GITHUB_PERSONAL_ACCESS_TOKEN": "{env:GITHUB_TOKEN_CODE_REVIEWER}"
             },
             "enabled": True,
         },
@@ -588,6 +629,207 @@ class OpenRouterServerKeyTests(GateTestCase):
                     mcp["openrouter"] = server
                 proc = run_checker(build_repo(valid_permission(), {}, mcp=mcp))
                 self.assert_gate_fails(proc, "OPENROUTER", "#510")
+
+
+class ReviewerIssueToolsetPolicyTests(GateTestCase):
+    """#526: reviewer `issues` read posture is machine-pinned (AC1-AC4, AC8).
+
+    The `issues` toolset ships four write-capable tools on the pinned v2.2.0
+    binary, so the toolset grant is only acceptable with the four tool-level
+    denies after the namespace allow (last-match-wins) and no process-wide
+    `--read-only` (which would strip the mandatory PR review tools).
+    """
+
+    def run_with_command(
+        self, command: list[str]
+    ) -> subprocess.CompletedProcess[str]:
+        mcp = valid_mcp()
+        server = mcp["GITHUB_CODE_REVIEWER"]
+        assert isinstance(server, dict)
+        server["command"] = command
+        return run_checker(build_repo(valid_permission(), {}, mcp=mcp))
+
+    def reviewer_rules_with(
+        self, denies: tuple[str, ...]
+    ) -> dict[str, str]:
+        """Reviewer rules carrying exactly the given deny keys, in order."""
+        rules = valid_agent_rules("code-reviewer")
+        for key in REVIEWER_DENY_KEYS:
+            rules.pop(key, None)
+        for key in denies:
+            rules[key] = "deny"
+        return rules
+
+    # --- AC2/C2: exact reviewer toolset set -------------------------------
+
+    def test_dropped_issues_toolset_fails(self) -> None:
+        command = [
+            arg.replace(
+                "--toolsets=context,repos,pull_requests,issues",
+                "--toolsets=context,repos,pull_requests",
+            )
+            for arg in REVIEWER_COMMAND
+        ]
+        self.assert_gate_fails(
+            self.run_with_command(command),
+            "GITHUB_CODE_REVIEWER",
+            "--toolsets",
+            "#526",
+        )
+
+    def test_extra_toolset_fails(self) -> None:
+        command = [
+            arg.replace(
+                "--toolsets=context,repos,pull_requests,issues",
+                "--toolsets=context,repos,pull_requests,issues,labels",
+            )
+            for arg in REVIEWER_COMMAND
+        ]
+        self.assert_gate_fails(
+            self.run_with_command(command), "GITHUB_CODE_REVIEWER", "--toolsets"
+        )
+
+    def test_missing_toolsets_argument_fails(self) -> None:
+        command = [
+            arg for arg in REVIEWER_COMMAND if not arg.startswith("--toolsets=")
+        ]
+        self.assert_gate_fails(
+            self.run_with_command(command), "GITHUB_CODE_REVIEWER", "--toolsets"
+        )
+
+    def test_two_toolsets_arguments_fail(self) -> None:
+        command = list(REVIEWER_COMMAND) + [
+            "--toolsets=context,repos,pull_requests,issues"
+        ]
+        self.assert_gate_fails(
+            self.run_with_command(command), "GITHUB_CODE_REVIEWER", "--toolsets"
+        )
+
+    def test_reordered_toolset_csv_passes(self) -> None:
+        """Set equality, not string equality (anti-brittleness guard)."""
+        command = [
+            arg.replace(
+                "--toolsets=context,repos,pull_requests,issues",
+                "--toolsets=issues,pull_requests,repos,context",
+            )
+            for arg in REVIEWER_COMMAND
+        ]
+        proc = self.run_with_command(command)
+        self.assertEqual(
+            proc.returncode,
+            0,
+            f"expected exit 0, got {proc.returncode}:\n{proc.stdout}{proc.stderr}",
+        )
+
+    # --- AC4/C4: version and flag binding --------------------------------
+
+    def test_features_flag_fails(self) -> None:
+        command = list(REVIEWER_COMMAND) + ["--features=insights"]
+        self.assert_gate_fails(
+            self.run_with_command(command), "GITHUB_CODE_REVIEWER", "--features"
+        )
+
+    def test_read_only_flag_fails(self) -> None:
+        command = list(REVIEWER_COMMAND) + ["--read-only"]
+        self.assert_gate_fails(
+            self.run_with_command(command), "GITHUB_CODE_REVIEWER", "--read-only"
+        )
+
+    def test_wrong_binary_basename_fails(self) -> None:
+        command = [
+            arg.replace("github-mcp-server", "my-github-mcp-server")
+            for arg in REVIEWER_COMMAND
+        ]
+        self.assert_gate_fails(
+            self.run_with_command(command), "GITHUB_CODE_REVIEWER", "github-mcp-server"
+        )
+
+    def test_disabled_or_removed_server_fails(self) -> None:
+        for mutation in ("disabled", "removed"):
+            with self.subTest(mutation=mutation):
+                mcp = valid_mcp()
+                if mutation == "removed":
+                    del mcp["GITHUB_CODE_REVIEWER"]
+                else:
+                    server = mcp["GITHUB_CODE_REVIEWER"]
+                    assert isinstance(server, dict)
+                    server["enabled"] = False
+                proc = run_checker(build_repo(valid_permission(), {}, mcp=mcp))
+                self.assert_gate_fails(proc, "GITHUB_CODE_REVIEWER")
+
+    # --- AC1/C1 + AC3/C3: the four denies, only there, after the allow ----
+
+    def test_each_missing_deny_fails(self) -> None:
+        for key in REVIEWER_DENY_KEYS:
+            with self.subTest(key=key):
+                denies = tuple(k for k in REVIEWER_DENY_KEYS if k != key)
+                proc = run_checker(
+                    build_repo(
+                        valid_permission(),
+                        {"code-reviewer": self.reviewer_rules_with(denies)},
+                    )
+                )
+                self.assert_gate_fails(proc, "code-reviewer.md", key)
+
+    def test_wrong_deny_value_fails(self) -> None:
+        for key in REVIEWER_DENY_KEYS:
+            with self.subTest(key=key):
+                rules = self.reviewer_rules_with(REVIEWER_DENY_KEYS)
+                rules[key] = "allow"
+                proc = run_checker(
+                    build_repo(valid_permission(), {"code-reviewer": rules})
+                )
+                self.assert_gate_fails(proc, "code-reviewer.md", key)
+
+    def test_reordered_denies_fail(self) -> None:
+        swapped = (REVIEWER_DENY_KEYS[1], REVIEWER_DENY_KEYS[0]) + REVIEWER_DENY_KEYS[2:]
+        proc = run_checker(
+            build_repo(
+                valid_permission(),
+                {"code-reviewer": self.reviewer_rules_with(swapped)},
+            )
+        )
+        self.assert_gate_fails(proc, "code-reviewer.md", "order")
+
+    def test_deny_before_namespace_allow_fails(self) -> None:
+        """Fail-closed ordering: denies must follow the namespace allow."""
+        rules = self.reviewer_rules_with(REVIEWER_DENY_KEYS)
+        denies = {key: rules.pop(key) for key in REVIEWER_DENY_KEYS}
+        reordered: dict[str, str] = {}
+        for key, value in rules.items():
+            if key == "GITHUB_CODE_REVIEWER_*":
+                reordered.update(denies)
+            reordered[key] = value
+        proc = run_checker(
+            build_repo(valid_permission(), {"code-reviewer": reordered})
+        )
+        self.assert_gate_fails(proc, "code-reviewer.md", "order")
+
+    def test_deny_in_another_agent_fails(self) -> None:
+        rules = valid_agent_rules("architect")
+        rules[REVIEWER_DENY_KEYS[0]] = "deny"
+        proc = run_checker(build_repo(valid_permission(), {"architect": rules}))
+        self.assert_gate_fails(proc, "architect.md", REVIEWER_DENY_KEYS[0])
+
+    def test_root_level_tool_specific_key_fails(self) -> None:
+        permission = valid_permission()
+        permission[REVIEWER_DENY_KEYS[0]] = "deny"
+        proc = run_checker(build_repo(permission, {}))
+        self.assert_gate_fails(proc, REVIEWER_DENY_KEYS[0], "unexpected")
+
+    def test_unknown_reviewer_tool_key_fails(self) -> None:
+        rules = self.reviewer_rules_with(REVIEWER_DENY_KEYS)
+        rules["GITHUB_CODE_REVIEWER_issue_close"] = "deny"
+        proc = run_checker(build_repo(valid_permission(), {"code-reviewer": rules}))
+        self.assert_gate_fails(proc, "code-reviewer.md", "issue_close")
+
+    def test_valid_reviewer_policy_passes(self) -> None:
+        proc = run_checker(build_repo(valid_permission(), {}))
+        self.assertEqual(
+            proc.returncode,
+            0,
+            f"expected exit 0, got {proc.returncode}:\n{proc.stdout}{proc.stderr}",
+        )
 
 
 class RealRepositoryTests(unittest.TestCase):

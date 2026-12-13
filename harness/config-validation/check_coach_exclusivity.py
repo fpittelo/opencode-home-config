@@ -132,6 +132,26 @@ NAMESPACE_POLICIES = {
 # the Projects v2 namespace is no longer served by any MCP server.
 PARTIAL_ALLOW_POLICIES: dict[str, dict[str, dict[str, str]]] = {}
 
+# Required tool-level DENY postures (#526, MADR-0022 addendum 2026-12-13):
+# namespace -> agent file -> deny keys required verbatim, in this order, AFTER
+# the namespace allow (last-match-wins). The reviewer server gains the `issues`
+# toolset so @code-reviewer can read Acceptance Criteria independently, and the
+# pinned v2.2.0 `issues` toolset ships four write-capable tools
+# (issue_write / add_issue_comment / sub_issue_write / update_issue_comment) —
+# all four must be denied at the tool level because process-wide `--read-only`
+# would strip the mandatory PR review tools. Keys listed here are exempt from
+# pattern drift for the designated agent only; anywhere else they are drift.
+REQUIRED_DENY_POLICIES: dict[str, dict[str, tuple[str, ...]]] = {
+    "GITHUB_CODE_REVIEWER": {
+        "code-reviewer.md": (
+            "GITHUB_CODE_REVIEWER_issue_write",
+            "GITHUB_CODE_REVIEWER_add_issue_comment",
+            "GITHUB_CODE_REVIEWER_sub_issue_write",
+            "GITHUB_CODE_REVIEWER_update_issue_comment",
+        ),
+    },
+}
+
 
 def namespace_key_re(prefix: str) -> re.Pattern[str]:
     """Permission-key matcher for one namespace (pattern-drift detection)."""
@@ -196,6 +216,8 @@ def check_global_baseline(root: Path, failures: list[str]) -> None:
     # #252/MADR-0011 C8: the GITHUB_SECURITY flag/toolset pin (2026-12-08
     # audit — the accepted ADR's flag-validation clause had no machine check).
     check_github_security_server(mcp, rel, failures)
+    # #526: the reviewer server reads issues and denies every issue write.
+    check_github_code_reviewer_server(mcp, rel, failures)
     # #510: the OpenRouter server key is the /mcps display name AND the tool
     # namespace — a lowercase revert silently stops matching the deny baseline.
     if "OPENROUTER" not in mcp:
@@ -270,6 +292,76 @@ def check_github_security_server(mcp: dict, rel: Path, failures: list[str]) -> N
         )
 
 
+# #526 / MADR-0022 addendum (2026-12-13): the reviewer server reads issues
+# through the `issues` toolset, so its command flags are part of the invariant.
+# Set equality (not string equality) keeps the CSV order free; the exact-set
+# pin rejects any broadened or dropped toolset. `--read-only` is banned here
+# (it would remove the mandatory PR review tools) and so is `--features` (an
+# upstream feature flag can add tools outside the pinned enumeration).
+GITHUB_CODE_REVIEWER_BINARY = "github-mcp-server"
+GITHUB_CODE_REVIEWER_TOOLSETS = frozenset(
+    {"context", "repos", "pull_requests", "issues"}
+)
+
+
+def check_github_code_reviewer_server(
+    mcp: dict, rel: Path, failures: list[str]
+) -> None:
+    """Pin the GITHUB_CODE_REVIEWER command flags (#526)."""
+    server = mcp.get("GITHUB_CODE_REVIEWER")
+    if not isinstance(server, dict):
+        failures.append(
+            f"{rel}: mcp 'GITHUB_CODE_REVIEWER' must exist (#526 — the "
+            f"reviewer reads Acceptance Criteria through the `issues` toolset)"
+        )
+        return
+    if server.get("enabled") is not True:
+        failures.append(
+            f"{rel}: mcp 'GITHUB_CODE_REVIEWER' must be enabled: true — "
+            f"otherwise formal reviews and AC reads are silently absent (#526)"
+        )
+    command = server.get("command")
+    if not isinstance(command, list):
+        failures.append(
+            f"{rel}: mcp 'GITHUB_CODE_REVIEWER' command must be a list (#526)"
+        )
+        return
+    args = [arg for arg in command if isinstance(arg, str)]
+    if not any(Path(arg).name == GITHUB_CODE_REVIEWER_BINARY for arg in args):
+        failures.append(
+            f"{rel}: mcp 'GITHUB_CODE_REVIEWER' command must invoke a binary "
+            f"named '{GITHUB_CODE_REVIEWER_BINARY}' (basename check, #526); "
+            f"found {command!r}"
+        )
+    toolsets = [arg for arg in args if arg.startswith("--toolsets=")]
+    if len(toolsets) != 1:
+        failures.append(
+            f"{rel}: mcp 'GITHUB_CODE_REVIEWER' must carry exactly one "
+            f"'--toolsets=<csv>' argument (#526); found {toolsets!r}"
+        )
+    else:
+        entries = toolsets[0].split("=", 1)[1].split(",")
+        if sorted(entries) != sorted(GITHUB_CODE_REVIEWER_TOOLSETS):
+            failures.append(
+                f"{rel}: mcp 'GITHUB_CODE_REVIEWER' --toolsets must be exactly "
+                f"{','.join(sorted(GITHUB_CODE_REVIEWER_TOOLSETS))} (set "
+                f"equality; no extra, dropped or duplicate entry, #526); "
+                f"found {toolsets[0]!r}"
+            )
+    if any(arg == "--read-only" or arg.startswith("--read-only=") for arg in args):
+        failures.append(
+            f"{rel}: mcp 'GITHUB_CODE_REVIEWER' must NOT carry '--read-only' "
+            f"(process-wide read-only strips the mandatory PR review tools; "
+            f"deny the four issue-write tools instead, #526); found {command!r}"
+        )
+    if any(arg == "--features" or arg.startswith("--features=") for arg in args):
+        failures.append(
+            f"{rel}: mcp 'GITHUB_CODE_REVIEWER' must NOT carry '--features' "
+            f"(feature flags can add tools outside the pinned write-surface "
+            f"enumeration, #526); found {command!r}"
+        )
+
+
 def agent_rules(agent: Path, key_re: re.Pattern[str]) -> dict[str, str]:
     """Namespace permission rules declared in an agent spec's YAML front-matter."""
     text = agent.read_text(encoding="utf-8")
@@ -282,6 +374,67 @@ def agent_rules(agent: Path, key_re: re.Pattern[str]) -> dict[str, str]:
         if m:
             rules[m.group(1)] = m.group(2)
     return rules
+
+
+def agent_rule_sequence(agent: Path, key_re: re.Pattern[str]) -> list[tuple[str, str]]:
+    """Namespace permission rules in file order (last-match-wins ordering)."""
+    text = agent.read_text(encoding="utf-8")
+    match = FRONT_MATTER_RE.match(text)
+    if not match:
+        return []
+    sequence: list[tuple[str, str]] = []
+    for line in match.group(1).splitlines():
+        m = key_re.match(line)
+        if m:
+            sequence.append((m.group(1), m.group(2)))
+    return sequence
+
+
+def check_required_denies(
+    agent: Path,
+    rel: Path,
+    namespace: str,
+    policy: dict[str, object],
+    required: tuple[str, ...],
+    failures: list[str],
+) -> None:
+    """Required tool-level denies exist, after the namespace allow, in order (#526)."""
+    sequence = agent_rule_sequence(agent, namespace_key_re(namespace))
+    positions: dict[str, tuple[int, str]] = {}
+    for index, (key, value) in enumerate(sequence):
+        positions.setdefault(key, (index, value))
+    allow_key = policy["keys"][0]  # type: ignore[index]
+    allow_pos = positions[allow_key][0] if allow_key in positions else None
+    previous = -1
+    for key in required:
+        if key not in positions:
+            failures.append(
+                f"{rel}: missing required tool-level deny '{key}' "
+                f"(the reviewer `issues` toolset ships write-capable tools; "
+                f"deny each one explicitly, #526)"
+            )
+            continue
+        index, value = positions[key]
+        if value != "deny":
+            failures.append(
+                f"{rel}: '{key}' must be 'deny' (#526 — every issue-write tool "
+                f"of the reviewer `issues` toolset is denied); found '{value}'"
+            )
+            continue
+        if allow_pos is None or index < allow_pos:
+            failures.append(
+                f"{rel}: '{key}' must appear after '{allow_key}: allow' "
+                f"(fail-closed order, last-match-wins; #526)"
+            )
+            continue
+        if index < previous:
+            failures.append(
+                f"{rel}: required deny order violated at '{key}' — the four "
+                f"issue-write denies must appear in the order "
+                f"{', '.join(required)} (#526)"
+            )
+            continue
+        previous = index
 
 
 def check_agent_specs(root: Path, failures: list[str]) -> None:
@@ -331,8 +484,22 @@ def check_agent_specs(root: Path, failures: list[str]) -> None:
                         f"(governed partial-allow posture, "
                         f"{policy['provenance']}); found '{rules[key]}'"
                     )
+            # #526: governed required-DENY posture — the designated agent's
+            # tool-level denies are required verbatim, ordered after the
+            # namespace allow, and exempt from pattern drift below.
+            required_denies = REQUIRED_DENY_POLICIES.get(namespace, {}).get(
+                agent.name, ()
+            )
+            if required_denies:
+                check_required_denies(
+                    agent, rel, namespace, policy, required_denies, failures
+                )
             for key in rules:
-                if key not in policy["keys"] and key not in partial:
+                if (
+                    key not in policy["keys"]
+                    and key not in partial
+                    and key not in required_denies
+                ):
                     failures.append(
                         f"{rel}: unexpected {namespace} permission key '{key}' "
                         f"— only {', '.join(policy['keys'])} are canonical "
