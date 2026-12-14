@@ -16,8 +16,25 @@
   "model": "openrouter/google/gemini-3.8-flash",
   "small_model": "openrouter/google/gemini-3.8-flash",
   "enabled_providers": [
-    "openrouter"
+    "openrouter",
+    "epfl-ai"
   ],
+  "providers": {
+    "epfl-ai": {
+      "name": "EPFL AI",
+      "env": ["EPFL_AI_API_KEY"],
+      "package": "@opencode/ai/providers/openai-compatible",
+      "settings": {
+        "baseURL": "https://inference.rcp.epfl.ch/v1"
+      },
+      "models": {
+        "moonshotai/Kimi-K3.1-Pro": { "name": "moonshotai/Kimi-K3.1-Pro" },
+        "zai-org/GLM-5.3": { "name": "zai-org/GLM-5.3" },
+        "zai-org/GLM-5.3-Flash": { "name": "zai-org/GLM-5.3-Flash" },
+        "deepseek-ai/DeepSeek-V4.1-Flash-1017": { "name": "deepseek-ai/DeepSeek-V4.1-Flash-1017" }
+      }
+    }
+  },
   "provider": {
     "openrouter": {
       "name": "OpenRouter",

@@ -2,7 +2,7 @@
 
 **Personal AI agents, skills, MCP tools, and global profile** for Frederic Pitteloud (@fpittelo).
 
-This repository implements the **Golden Architecture v3.1** — fully decoupled from the enterprise work configuration, with native workspace scoping, `{env:VAR}` secret interpolation, and zero hardcoded credentials.
+This repository implements the **Golden Architecture v3.1** — decoupled from enterprise work agents, MCP servers, and data, with native workspace scoping, `{env:VAR}` secret interpolation, and zero hardcoded credentials. [MADR-0034](docs/adr/0034-enable-selective-epfl-ai-inference-in-home-profile.md) records the explicit provider-only exception: four optionally selectable EPFL AI models; WORK/professional content remains out of scope.
 
 ## Repository Structure
 

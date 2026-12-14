@@ -280,6 +280,7 @@ migrate_shared_secrets
 if [ ! -f "$SECRETS_FILE" ]; then
     cat << 'EOF' > "$SECRETS_FILE"
 export OPENROUTER_HOME_API_KEY=""
+export EPFL_AI_API_KEY=""
 export GITHUB_PERSONAL_ACCESS_TOKEN=""
 export GITHUB_TOKEN_CODE_REVIEWER=""  # token for @devfpittelo machine account — @code-reviewer identity
 export INTERVALS_API_KEY=""
@@ -350,8 +351,8 @@ done
 #    variables are unset instead, then verified absent (post-migration
 #    verification).
 if command -v systemctl >/dev/null 2>&1 && systemctl --user is-system-running >/dev/null 2>&1; then
-    systemctl --user unset-environment OPENROUTER_HOME_API_KEY GITHUB_PERSONAL_ACCESS_TOKEN GITHUB_TOKEN_CODE_REVIEWER GITHUB_TOKEN_PROJECTS INTERVALS_API_KEY INTERVALS_ATHLETE_ID || true
-    if systemctl --user show-environment 2>/dev/null | grep -qE '^(OPENROUTER_HOME_API_KEY|GITHUB_PERSONAL_ACCESS_TOKEN|GITHUB_TOKEN_CODE_REVIEWER|GITHUB_TOKEN_PROJECTS|INTERVALS_API_KEY|INTERVALS_ATHLETE_ID)='; then
+    systemctl --user unset-environment OPENROUTER_HOME_API_KEY EPFL_AI_API_KEY GITHUB_PERSONAL_ACCESS_TOKEN GITHUB_TOKEN_CODE_REVIEWER GITHUB_TOKEN_PROJECTS INTERVALS_API_KEY INTERVALS_ATHLETE_ID || true
+    if systemctl --user show-environment 2>/dev/null | grep -qE '^(OPENROUTER_HOME_API_KEY|EPFL_AI_API_KEY|GITHUB_PERSONAL_ACCESS_TOKEN|GITHUB_TOKEN_CODE_REVIEWER|GITHUB_TOKEN_PROJECTS|INTERVALS_API_KEY|INTERVALS_ATHLETE_ID)='; then
         echo "❌ FATAL: the systemd user environment still carries secret variables." >&2
         echo "   Remediate with: systemctl --user unset-environment <VARIABLE>" >&2
         exit 1

@@ -91,13 +91,14 @@ Secrets mechanics (profile-scoped files, per-pane wrapper-subshell sourcing, bar
 
 | Variable | Purpose | Where to get it |
 |:---|:---|:---|
-| `OPENROUTER_HOME_API_KEY` | OpenRouter API access (all AI models) | https://openrouter.ai/keys |
+| `OPENROUTER_HOME_API_KEY` | OpenRouter API access (OpenRouter models) | https://openrouter.ai/keys |
+| `EPFL_AI_API_KEY` | Optional EPFL AI provider access (four explicitly selectable models, MADR-0034) | https://portal.rcp.epfl.ch/aiaas/keys (EPFL network/VPN; dedicated personal non-admin key with quota) |
 | `GITHUB_PERSONAL_ACCESS_TOKEN` | GitHub MCP server (issues, PRs, releases) | https://github.com/settings/tokens (fine-grained, read/write) |
 | `GITHUB_TOKEN_CODE_REVIEWER` | GitHub MCP server for @code-reviewer (the @devfpittelo machine account — PR approvals under separation of duties) | https://github.com/settings/tokens (fine-grained, read/write) |
 | `INTERVALS_API_KEY` | Intervals.icu API (coach MCP — workout data) | https://intervals.icu/api/v1/auth |
 | `INTERVALS_ATHLETE_ID` | Intervals.icu athlete ID (coach MCP) | https://intervals.icu/athlete (numeric ID in URL) |
 
-**Service-daemon semantics (#423):** MCP servers are children of the `opencode serve --service` daemon and **inherit its environment at spawn** — editing the secrets file does nothing to running servers (no error), and a bare `opencode service restart` relaunches the daemon with an **empty** environment (breaking every token). After editing secrets — or after a host reboot, where the boot chain may carry stale values — restart with the secrets sourced:
+**Service-daemon semantics (#423):** provider runtimes and MCP servers are owned by the `opencode serve --service` daemon and **inherit its environment at spawn** — editing the secrets file does nothing to running servers (no error), and a bare `opencode service restart` relaunches the daemon with an **empty** environment (breaking every token). After editing secrets — or after a host reboot, where the boot chain may carry stale values — restart with the secrets sourced:
 
 ```bash
 ( set -a; . ~/.config/opencode/.secrets-home.env; set +a; opencode service restart )
@@ -127,6 +128,7 @@ nano ~/.config/opencode/.secrets-home.env
 
 # Fill in your keys (replace the <...> placeholders):
 # export OPENROUTER_HOME_API_KEY="<your-openrouter-key>"
+# export EPFL_AI_API_KEY="<your-dedicated-epfl-ai-key>"
 # export GITHUB_PERSONAL_ACCESS_TOKEN="<your-github-token>"
 # export GITHUB_TOKEN_CODE_REVIEWER="<your-code-reviewer-token>"
 # export INTERVALS_API_KEY="<your-intervals-key>"
@@ -140,13 +142,17 @@ ls -la ~/.config/opencode/.secrets-home.env
 # wrapper subshell — they do not persist in the pane shell after exit)
 oc-home
 
-# Verify all 5 keys are populated inside the pane (without printing values)
-for v in OPENROUTER_HOME_API_KEY GITHUB_PERSONAL_ACCESS_TOKEN GITHUB_TOKEN_CODE_REVIEWER INTERVALS_API_KEY INTERVALS_ATHLETE_ID; do
+# Verify all 6 keys are populated inside the pane (without printing values)
+for v in OPENROUTER_HOME_API_KEY EPFL_AI_API_KEY GITHUB_PERSONAL_ACCESS_TOKEN GITHUB_TOKEN_CODE_REVIEWER INTERVALS_API_KEY INTERVALS_ATHLETE_ID; do
     echo "$v: $([ -n "${!v}" ] && echo 'OK' || echo 'EMPTY')"
 done
 ```
 
 > **Security:** Never print secret values. Never commit `.secrets-home.env`. The `.gitignore` already excludes it. Gitleaks scans every push in CI.
+
+**Optional EPFL AI provider (MADR-0034):** `epfl-ai` exposes exactly `moonshotai/Kimi-K3.1-Pro`, `zai-org/GLM-5.3`, `zai-org/GLM-5.3-Flash`, and `deepseek-ai/DeepSeek-V4.1-Flash-1017` for deliberate selection with `/models`. No EPFL model is a default or agent assignment. EPFL RCP is an on-prem shared multi-tenant OpenAI-compatible service. Under the PO's explicit 2026-12-14 risk acceptance, any HOME content included in a request may be sent to EPFL infrastructure; WORK/professional content remains out of scope. This is not DLP or content inspection.
+
+Use a dedicated personal non-admin key with a quota and, if the private RCP portal supports it, a server-side allowlist for exactly those four model IDs. The OpenCode roster alone is not a server-side authorization boundary. If the variable is unset or empty, model discovery and the OpenRouter defaults remain healthy, but explicitly selecting EPFL may attempt and retry an unauthenticated request before failing; no credential is sent and no other provider is used as a fallback. Provision the key and restart the service with HOME secrets sourced before using EPFL models.
 
 ### 2.4 Directory Structure
 
