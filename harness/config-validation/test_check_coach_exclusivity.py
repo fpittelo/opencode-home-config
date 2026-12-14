@@ -106,6 +106,11 @@ NAMESPACE_CASES = {
         ("GITHUB_CODE_REVIEWER_*",),
         ("code-reviewer.md",),
     ),
+    # #539: the read-only Google Workspace vertical slice is @architect-only.
+    "GOOGLE_WORKSPACE": (
+        ("GOOGLE_WORKSPACE_*",),
+        ("architect.md",),
+    ),
 }
 
 # Namespace -> agent file -> required tool-level permission keys beyond the
