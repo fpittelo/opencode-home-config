@@ -197,6 +197,38 @@ echo "⏳  Pre-pulling pinned coach image..."
 "$CONTAINER_RUNTIME" pull --policy=missing "$COACH_MAIN_IMAGE"
 echo "✅  Coach image pre-pulled (coach:latest)."
 
+# 5b. Google Workspace credential tree + exact-digest pre-pull (#539, MADR-0035).
+#     Idempotent: creates the dedicated owner-only directories and NEVER reads,
+#     overwrites or prints the client JSON or the token material. The PO places
+#     the downloaded Desktop OAuth client JSON at
+#     ~/.config/opencode/google-workspace-mcp/client_secret.json with mode 600
+#     (hand-off documented in the Admin guide §2.11; this script never writes it).
+#     Like the runtime and every other external prerequisite, the client JSON
+#     is verified when present — verify, never provision (MADR-0024 D4).
+#     The image is pre-pulled by tag AND digest under the missing-only policy,
+#     so session start never waits on a registry fetch (MADR-0002 D3) and the
+#     pinned digest can never be silently refreshed (no `latest`, no implicit
+#     update — check_google_workspace_contract.py pins the same reference).
+GOOGLE_WORKSPACE_DIR="$DEST/google-workspace-mcp"
+GOOGLE_WORKSPACE_CLIENT="$GOOGLE_WORKSPACE_DIR/client_secret.json"
+GOOGLE_WORKSPACE_IMAGE="ghcr.io/taylorwilsdon/google_workspace_mcp:2.10.2@sha256:e245aad8ef09e3408eec2e81e81ebbbfecb276edce4bfa49d473b7a6a382ca6f"
+umask 077
+mkdir -p "$GOOGLE_WORKSPACE_DIR/credentials"
+chmod 700 "$GOOGLE_WORKSPACE_DIR" "$GOOGLE_WORKSPACE_DIR/credentials"
+umask 022
+if [ -f "$GOOGLE_WORKSPACE_CLIENT" ]; then
+    if [ -n "$(find "$GOOGLE_WORKSPACE_CLIENT" -perm /077 -print 2>/dev/null)" ]; then
+        echo "❌ FATAL: $GOOGLE_WORKSPACE_CLIENT must be owner-only (mode 600) — run: chmod 600 $GOOGLE_WORKSPACE_CLIENT" >&2
+        exit 1
+    fi
+    echo "✅  Google Workspace client JSON present (owner-only, contents not read)."
+else
+    echo "⚠️  Google Workspace client JSON not present yet — place the downloaded Desktop OAuth client at $GOOGLE_WORKSPACE_CLIENT (mode 600). @architect's GOOGLE_WORKSPACE MCP stays unusable until then (Admin guide §2.11)."
+fi
+echo "⏳  Pre-pulling pinned Google Workspace MCP image (exact digest)..."
+"$CONTAINER_RUNTIME" pull --policy=missing "$GOOGLE_WORKSPACE_IMAGE"
+echo "✅  Google Workspace MCP image pre-pulled (2.10.2 by digest)."
+
 # 6. Per-pane profile selection snippet (issue #244, MC1/F1).
 #    Sourced from .bashrc/.profile. Defines shell functions only: nothing
 #    here exports secrets into the pane shell — the wrapper sources the
@@ -285,6 +317,7 @@ export GITHUB_PERSONAL_ACCESS_TOKEN=""
 export GITHUB_TOKEN_CODE_REVIEWER=""  # token for @devfpittelo machine account — @code-reviewer identity
 export INTERVALS_API_KEY=""
 export INTERVALS_ATHLETE_ID=""
+export GOOGLE_OAUTH_CLIENT_ID=""  # public Desktop OAuth client ID for the @architect Google Workspace MCP (#539) — never the client secret
 EOF
     chmod 600 "$SECRETS_FILE"
     echo "⚠️  Created $SECRETS_FILE. Please populate your secrets."
