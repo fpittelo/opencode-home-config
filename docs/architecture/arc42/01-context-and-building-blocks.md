@@ -11,7 +11,7 @@ The **HOME OpenCode profile** is the agent runtime configuration that turns Open
 - Provide **seven specialized agents** (architect, scrum-master, developer, code-reviewer, devops, cyber-security, coach) with precise mandates, model assignments, and permission boundaries.
 - Integrate **MCP servers** (GitHub, GitHub Code Reviewer, Coach, OpenRouter) so agents operate on real platforms with real credentials — without ever handling secrets in plaintext.
 - Enforce **deterministic, auditable SCRUM delivery** anchored to GitHub Issues, status labels, and sprint marker issues (board-as-SSOT, MADR-0013).
-- Separate the HOME (personal) profile from the professional work profile (`opencode-work-config`) with zero cross-contamination.
+- Separate HOME agents, MCP servers, data, and secrets from the professional work profile (`opencode-work-config`); MADR-0034 records the narrow provider-only exception for four explicitly selected EPFL AI models.
 
 ### 1.2 Quality Goals
 
@@ -59,19 +59,21 @@ C4Context
     System(homeprofile, "HOME OpenCode Profile", "Agent runtime configuration: 7 agents, skills, MCP integrations, CI gates")
 
     System_Ext(github, "GitHub", "Issues, PRs, branches, Actions CI, releases")
-    System_Ext(openrouter, "OpenRouter", "LLM provider — model routing & MCP catalog")
+    System_Ext(openrouter, "OpenRouter", "Default LLM provider — model routing & MCP catalog")
+    System_Ext(epfl_ai, "EPFL AI (RCP)", "Optional on-prem shared multi-tenant LLM inference — four models")
     System_Ext(intervals, "Intervals.icu", "Athletic training analytics (Coach MCP)")
     System_Ext(gitlab, "EPFL GitLab", "Professional work-config counterpart (isolation boundary)")
 
     Rel(fpittelo, homeprofile, "Owns, configures, approves releases")
     Rel(homeprofile, github, "SCRUM board, branches, PRs, CI via", "GitHub MCP / REST")
-    Rel(homeprofile, openrouter, "LLM inference & model catalog via", "HTTPS / MCP")
+    Rel(homeprofile, openrouter, "Default LLM inference & model catalog via", "HTTPS / MCP")
+    Rel(homeprofile, epfl_ai, "Deliberately selected HOME inference via", "OpenAI-compatible HTTPS")
     Rel(homeprofile, intervals, "Training data via", "Coach MCP (HTTPS)")
     Rel(devfpittelo, github, "Formal PR reviews via", "GITHUB_CODE_REVIEWER MCP")
     Rel(gitlab, homeprofile, "Deep-merge shield separates work config from", "Config isolation")
 ```
 
-**Narrative:** the profile is operated by @fpittelo. Agents act on GitHub (delivery backbone) and OpenRouter (LLM routing) under scoped permissions. The Coach MCP connects to Intervals.icu for the athletic domain. The EPFL GitLab relationship is an *isolation* relationship: the work profile must never read or merge HOME data (strict boundary separation, `home-governance` §2).
+**Narrative:** the profile is operated by @fpittelo. Agents act on GitHub (delivery backbone) and OpenRouter (default LLM routing) under scoped permissions. MADR-0034 adds four deliberately selected EPFL RCP models; under the PO's explicit risk acceptance, any HOME content included in such a request may be sent to EPFL infrastructure, while WORK/professional content remains excluded. The Coach MCP connects to Intervals.icu for the athletic domain. The EPFL GitLab relationship remains an *isolation* relationship: the work profile must never read or merge HOME data. WORK already defines `epfl-ai` independently, so provider overlap through the global base is intentional rather than exclusive HOME visibility.
 
 ### 3.2 Technical Context
 
@@ -81,13 +83,13 @@ C4Context
 | Coach MCP server (`COACH_MAIN`) | stdio → container (rootless Podman — MADR-0024 D1; `podman run -i --rm --pull=missing`, #417) | Intervals.icu coaching access on the `coach:latest` promotion tag (single server — the dev/qa toggle retired, #500). |
 | Playwright browser MCP (`BROWSER`, MADR-0009 #207) | stdio → npx `@playwright/mcp` (pinned 0.0.83; pin-time registry audit by `install.sh` — npx re-resolves per session) | Ephemeral-profile browser automation for user-journey verification against coach-web dev/qa lanes; loopback-origin allowlist; @developer/@devops only. |
 | OpenRouter MCP (`OPENROUTER`) | remote streamable-HTTP | OAuth handled by OpenCode on first use; no stored token. |
-| LLM inference | HTTPS (OpenRouter API) | Model per agent via `openrouter/<model>` assignments. |
+| LLM inference | HTTPS (OpenRouter API; optional OpenAI-compatible EPFL RCP API) | Defaults and every agent assignment remain `openrouter/<model>`; four `epfl-ai/<model>` entries require deliberate selection and `EPFL_AI_API_KEY` (MADR-0034). |
 | Herdr agent runtime (MADR-0005, #148) | Unix socket `~/.config/herdr/herdr.sock` + real PTY panes | Technology Layer node on VIDAR — hosts OpenCode TUI panes, reports agent lifecycle (working/blocked/idle); pinned v0.9.5 binary installed by `install.sh`; strictly local (no SSH remote). |
 | CI | GitHub Actions | JSONC validation + diff-scoped Gitleaks scan per PR (pinned gitleaks-action v3.0.0); full-history scan runs in the scheduled deep-validation workflow (MADR-0003). |
 
 ### 3.3 Scope Decisions
 
-- **In scope:** agent definitions, permission model, MCP server wiring, skills library, install script, CI pipeline, SCRUM board automation, architecture documentation, Herdr agent-runtime integration (pinned binary install + documented integration-file lifecycle, MADR-0005).
+- **In scope:** agent definitions, permission model, provider wiring (OpenRouter plus the four-model EPFL exception in MADR-0034), MCP server wiring, skills library, install script, CI pipeline, SCRUM board automation, architecture documentation, Herdr agent-runtime integration (pinned binary install + documented integration-file lifecycle, MADR-0005).
 - **Out of scope:** the OpenCode runtime itself (upstream product), MCP server implementations (separate repos, e.g. coach), EPFL work configuration (`opencode-work-config`), cloud infrastructure repos (`iaac-*`), Herdr's own internals (upstream product — this repo pins and installs the binary; it does not track Herdr-owned integration files).
 
 ## 4. Solution Strategy
@@ -114,7 +116,8 @@ C4Container
 
     Person(fpittelo, "@fpittelo", "Product Owner")
     System_Ext(github, "GitHub", "Issues, PRs, CI, releases")
-    System_Ext(openrouter_api, "OpenRouter", "LLM inference & MCP")
+    System_Ext(openrouter_api, "OpenRouter", "Default LLM inference & MCP")
+    System_Ext(epfl_ai_api, "EPFL AI (RCP)", "Optional four-model OpenAI-compatible inference")
     System_Ext(intervals, "Intervals.icu", "Training analytics")
 
     Container_Boundary(home_profile, "HOME OpenCode Profile (installed to ~/.config/opencode)") {
@@ -144,7 +147,8 @@ C4Container
     Rel(agents, mcp_coach, "Coaching via (coach only)", "COACH_MAIN_* tools")
     Rel(agents, mcp_browser, "Journey verification via (developer/devops only)", "BROWSER_* tools")
     Rel(agents, mcp_openrouter, "Model catalog via", "openrouter_* tools")
-    Rel(agents, openrouter_api, "LLM inference via", "HTTPS")
+    Rel(agents, openrouter_api, "Default LLM inference via", "HTTPS")
+    Rel(agents, epfl_ai_api, "Deliberately selected HOME inference via", "OpenAI-compatible HTTPS")
     Rel(mcp_github, github, "Operates", "REST API")
     Rel(mcp_reviewer, github, "Reviews as @devfpittelo", "REST")
     Rel(mcp_coach, intervals, "Reads/writes training data", "HTTPS")
@@ -159,7 +163,7 @@ C4Container
 
 | Building block | Responsibility | Key interfaces |
 | :--- | :--- | :--- |
-| `opencode.jsonc` | Single runtime configuration: `enabled_providers: ["openrouter"]`, `default_agent: "architect"` + built-in `build`/`plan` mode disabling (#149), MCP registry, `{env:VAR}` secret interpolation | OpenCode runtime schema (https://opencode.ai/config.json) |
+| `opencode.jsonc` | Single runtime configuration: `enabled_providers: ["openrouter", "epfl-ai"]`, four optional EPFL models via the bundled native provider package (MADR-0034), `default_agent: "architect"` + built-in `build`/`plan` mode disabling (#149), MCP registry, `{env:VAR}` secret interpolation | OpenCode runtime schema (https://opencode.ai/config.json) |
 | `agents/*.md` (7) | Role mandates, model assignments, permission boundaries (allow/deny, last-match-wins) | OpenCode agent loading; frontmatter schema |
 | `skills/*/SKILL.md` (25) | Versioned domain knowledge activated on demand | Skill frontmatter (`name`, `description`) |
 | `install.sh` | Path-independent installation (symlinks from `SCRIPT_DIR`) into `~/.config/opencode`; provisions `profiles.sh` with the `oc-home()` wrapper and migrates secrets to profile-scoped files (MADR-0010); installs the pinned `github-mcp-server` and Herdr binaries (SHA256-verified, idempotent) | Bash (per-pane wrapper subshells `oc-home` / `oc-work`, MADR-0010) |

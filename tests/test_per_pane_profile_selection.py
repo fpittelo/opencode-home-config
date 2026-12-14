@@ -724,6 +724,7 @@ class TestSecretsIsolation(unittest.TestCase):
         )
         for var in (
             "OPENROUTER_HOME_API_KEY",
+            "EPFL_AI_API_KEY",
             "GITHUB_PERSONAL_ACCESS_TOKEN",
             "GITHUB_TOKEN_CODE_REVIEWER",
             "INTERVALS_API_KEY",
