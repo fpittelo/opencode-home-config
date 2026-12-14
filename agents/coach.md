@@ -24,6 +24,9 @@ permission:
   # explicit deny backstops the global default-deny baseline (opencode.jsonc
   # permission BROWSER_*: deny).
   BROWSER_*: deny
+  # #539: Google Workspace (Gmail/Calendar/Drive, read-only) is @architect-only —
+  # Google content is untrusted data and never reaches another agent.
+  GOOGLE_WORKSPACE_*: deny
   OPENROUTER_*: allow
 ---
 

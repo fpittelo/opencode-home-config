@@ -164,6 +164,61 @@
       },
       "enabled": true
     },
+    // #539: read-only Google Workspace vertical slice for @architect (Gmail,
+    // Calendar, Drive — 7 read tools, MADR-0035). Public upstream image,
+    // pinned by tag AND multi-arch index digest — never `latest`, never a
+    // fork/vendor/build. The entrypoint is ["/bin/sh","-c"], so the launch
+    // payload MUST be ONE argument string (including `exec`); one array
+    // element per flag never reaches the interpreter. `--read-only` is the
+    // upstream read-only mode (no Google write tools/scopes) and is separate
+    // from Podman `--read-only`, which protects the container rootfs. The
+    // multi-value `--tools` / `--disabled-tools` options require the exact
+    // order pinned here (check_google_workspace_contract.py asserts the whole
+    // string). `--userns=keep-id` maps the image's uid/gid 1000 to the host
+    // uid 1000, so the 0700 token directory is writable AND host-owned
+    // (MADR-0024 C6). Mounts are ONLY the
+    // client JSON (read-only) and the token directory (read-write); the OAuth
+    // client SECRET never enters the environment — only the client ID does.
+    // No WORKSPACE_MCP_LOG_DIR (its default path is intentionally unwritable
+    // under the read-only rootfs), no OTel, no stateless mode. The loopback
+    // callback listener stays bound for the container's lifetime once OAuth
+    // starts — not only during consent.
+    "GOOGLE_WORKSPACE": {
+      "type": "local",
+      "command": [
+        "podman", "run", "-i", "--rm", "--pull=missing",
+        "--read-only",
+        "--userns=keep-id",
+        "--cap-drop=ALL",
+        "--security-opt", "no-new-privileges",
+        "--memory=512m",
+        "--cpus=2",
+        "--pids-limit=128",
+        "--tmpfs", "/tmp:rw,noexec,nosuid,nodev,size=64m",
+        "-p", "127.0.0.1:8765:8765",
+        "-v", "{env:HOME}/.config/opencode/google-workspace-mcp/client_secret.json:/run/secrets/google-oauth-client.json:ro",
+        "-v", "{env:HOME}/.config/opencode/google-workspace-mcp/credentials:/app/store_creds:rw",
+        "-e", "GOOGLE_OAUTH_CLIENT_ID",
+        "-e", "WORKSPACE_MCP_PORT=8765",
+        "-e", "WORKSPACE_MCP_PORT_FALLBACK_COUNT=0",
+        "-e", "WORKSPACE_MCP_BASE_URI=http://0.0.0.0",
+        "-e", "GOOGLE_OAUTH_REDIRECT_URI=http://localhost:8765/oauth2callback",
+        "-e", "OAUTHLIB_INSECURE_TRANSPORT=1",
+        "-e", "WORKSPACE_MCP_CREDENTIALS_DIR=/app/store_creds",
+        "-e", "GOOGLE_CLIENT_SECRET_PATH=/run/secrets/google-oauth-client.json",
+        "-e", "WORKSPACE_MCP_DISABLE_LOCAL_FILES=true",
+        "-e", "WORKSPACE_MCP_MAX_FILE_BYTES=10485760",
+        "-e", "WORKSPACE_MCP_MAX_OFFICE_XML_BYTES=10485760",
+        "-e", "PYTHONDONTWRITEBYTECODE=1",
+        "-e", "WORKSPACE_MCP_LOG_LEVEL=INFO",
+        "ghcr.io/taylorwilsdon/google_workspace_mcp:2.10.2@sha256:e245aad8ef09e3408eec2e81e81ebbbfecb276edce4bfa49d473b7a6a382ca6f",
+        "exec /app/.venv/bin/python main.py --transport stdio --single-user --read-only --tool-tier core --tools gmail calendar drive --disabled-tools get_drive_file_download_url get_drive_shareable_link"
+      ],
+      "environment": {
+        "GOOGLE_OAUTH_CLIENT_ID": "{env:GOOGLE_OAUTH_CLIENT_ID}"
+      },
+      "enabled": true
+    },
     // #207 (MADR-0009), hardened by #219: Playwright browser MCP for
     // agent-driven user-journey verification against coach-web dev/qa lanes
     // (epic coach-web#133). stdio via npx, pinned to the exact upstream
@@ -233,6 +288,13 @@
     // agents/coach.md and every SCRUM agent re-states the deny explicitly
     // (defense in depth).
     "COACH_MAIN_*": "deny",
+    // #539: global default-deny baseline for the Google Workspace read-only
+    // namespace — built-in subagents (explore, general, task) and any
+    // unconfigured persona inherit zero Gmail/Calendar/Drive access.
+    // @architect re-allows GOOGLE_WORKSPACE_* in agents/architect.md (the sole
+    // whitelist); every other SCRUM agent re-states the deny explicitly
+    // (defense in depth, #150 pattern; gate 9 enforces the invariant).
+    "GOOGLE_WORKSPACE_*": "deny",
     // #207 (MADR-0009): global default-deny baseline for the Playwright browser
     // MCP namespace — built-in subagents (explore, general, task) and any
     // unconfigured persona inherit zero browser access. @developer/@devops
@@ -276,7 +338,13 @@
       "/home/frede/.config/**/*.env": "deny",
       "/home/frede/.config/**/*.pem": "deny",
       "/home/frede/.config/**/*.key": "deny",
-      "/home/frede/.config/**/*token*": "deny"
+      "/home/frede/.config/**/*token*": "deny",
+      // #539: the Google OAuth client JSON and token/state directory are
+      // credential material — direct-path deny AFTER the ~/.config/opencode
+      // allow above (last-match-wins) for the file tools. This is
+      // accidental-disclosure defense, not OS isolation: a same-UID principal
+      // can still read the tree by other means (disclosed residual).
+      "/home/frede/.config/opencode/google-workspace-mcp/**": "deny"
     },
     "edit": {
       "/home/frede/projects/**": "allow",
@@ -285,7 +353,10 @@
       "/home/frede/.config/**/*.env": "deny",
       "/home/frede/.config/**/*.pem": "deny",
       "/home/frede/.config/**/*.key": "deny",
-      "/home/frede/.config/**/*token*": "deny"
+      "/home/frede/.config/**/*token*": "deny",
+      // #539: no agent may edit (write/replace) the client JSON or the token
+      // directory — same order rule as the read deny above.
+      "/home/frede/.config/opencode/google-workspace-mcp/**": "deny"
     },
     // #158 (MADR-0004): allow-by-default bash posture with catastrophic-deny
     // guardrails (PO directive 2026-10-03) — supersedes the #86-era ask-default +

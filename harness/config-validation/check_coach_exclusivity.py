@@ -26,6 +26,7 @@ code-reviewer GitHub namespaces — audit finding D2):
   GITHUB_SECURITY_*   GITHUB_SECURITY_*           cyber-security.md
   OPENROUTER_*        OPENROUTER_*                architect.md, coach.md
   GITHUB_CODE_REVIEWER_*  GITHUB_CODE_REVIEWER_*  code-reviewer.md
+  GOOGLE_WORKSPACE_*  GOOGLE_WORKSPACE_*          architect.md
   ==================  ==========================  ============================
 
 GITHUB_ACTIONS (#252, MADR-0011) is retired by MADR-0022 (#401): the
@@ -119,6 +120,18 @@ NAMESPACE_POLICIES = {
         "keys": ("GITHUB_CODE_REVIEWER_*",),
         "allow_agents": frozenset({"code-reviewer.md"}),
         "provenance": "#365 (MADR-0008)",
+    },
+    # #539 (MADR-0035): the read-only Google Workspace vertical slice (Gmail,
+    # Calendar, Drive — 7 read tools) is @architect-only. Raw Google content is
+    # untrusted data and never leaves the architect turn (no propagation to
+    # other agents, issues, PRs, commits or external services), so no other
+    # agent — including the review/security identities — may hold the
+    # namespace. The server contract itself is pinned by
+    # check_google_workspace_contract.py.
+    "GOOGLE_WORKSPACE": {
+        "keys": ("GOOGLE_WORKSPACE_*",),
+        "allow_agents": frozenset({"architect.md"}),
+        "provenance": "#539 (MADR-0035)",
     },
 }
 
@@ -540,7 +553,8 @@ def main(argv: list[str]) -> int:
         f"flags/toolsets pinned per C8), "
         f"OPENROUTER_* is @architect/@coach-only and GITHUB_CODE_REVIEWER_* "
         f"is @code-reviewer-only (#365, MADR-0008; issues-read posture with the "
-        f"four issue-write denies and flags pinned per #526); the "
+        f"four issue-write denies and flags pinned per #526); "
+        f"GOOGLE_WORKSPACE_* is @architect-only (#539, MADR-0035); the "
         f"GITHUB_ACTIONS and GITHUB_PROJECTS namespaces retired with their "
         f"servers (MADR-0022, #401 / #400)"
     )

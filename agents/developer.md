@@ -27,6 +27,9 @@ permission:
   # global default-deny baseline (opencode.jsonc permission COACH_*_*: deny);
   # OPENROUTER MCP is @architect/@coach-only.
   COACH_MAIN_*: deny
+  # #539: Google Workspace (Gmail/Calendar/Drive, read-only) is @architect-only —
+  # Google content is untrusted data and never reaches another agent.
+  GOOGLE_WORKSPACE_*: deny
   # 207 (MADR-0009): Playwright browser MCP — @developer browses coach-web
   # dev/qa lanes for user-journey verification during TDD; this allow
   # backstops the global default-deny baseline (opencode.jsonc permission

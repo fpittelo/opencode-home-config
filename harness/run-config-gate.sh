@@ -168,4 +168,13 @@ python3 harness/config-validation/test_check_dod_closeout_workflow.py || fail "t
 # rendering — as a stdlib unittest suite with negative fixtures, importing
 # the exact module the dod-closeout workflow executes at runtime.
 python3 harness/config-validation/test_dod_closeout_verifier.py || fail "test_dod_closeout_verifier.py failed"
+# gate 20 Google Workspace read-only server contract (#539 AC1-AC2): the
+# GOOGLE_WORKSPACE server is pinned to the exact upstream tag+digest, ONE
+# /bin/sh -c launch payload (seven read tools, exact multi-value order), the
+# full Podman hardening set + keep-id, a single loopback publication, the two
+# credential mounts, the environment allow/deny set (no client secret, no
+# WORKSPACE_MCP_LOG_DIR, no OTel, no stateless mode) and the read/edit/bash
+# credential denies. Direct checker run: the negative-fixture suite is Tier B
+# (test_check_google_workspace_contract.py).
+python3 harness/config-validation/check_google_workspace_contract.py . || fail "check_google_workspace_contract.py failed"
 echo "PASS run-config-gate: all gates green (${REPO_ROOT})"
