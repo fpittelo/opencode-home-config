@@ -62,6 +62,11 @@ after the ``GITHUB_CODE_REVIEWER_*: allow`` line and in that exact order
 reordered pair, a deny before the allow, a deny in another agent, a
 root-level tool-specific key, and an unknown reviewer tool key.
 
+The #494 contract pins the coach doctrine split: ``skills/coach/SKILL.md`` is
+the single coaching SSOT (Part A immutable methodology vs Part B Frederic's
+standing personal defaults), and ``agents/coach.md`` only delegates to it
+(mandatory ``coach`` skill activation, zero duplicated doctrine).
+
 Run:
     python3 harness/config-validation/test_check_coach_exclusivity.py
 """
@@ -76,6 +81,8 @@ from pathlib import Path
 
 SCRIPT = Path(__file__).resolve().parent / "check_coach_exclusivity.py"
 REPO_ROOT = Path(__file__).resolve().parents[2]
+COACH_SKILL = REPO_ROOT / "skills" / "coach" / "SKILL.md"
+COACH_AGENT = REPO_ROOT / "agents" / "coach.md"
 
 # Namespace under test -> (canonical permission keys, whitelist agent files).
 NAMESPACE_CASES = {
@@ -830,6 +837,66 @@ class ReviewerIssueToolsetPolicyTests(GateTestCase):
             0,
             f"expected exit 0, got {proc.returncode}:\n{proc.stdout}{proc.stderr}",
         )
+
+
+class CoachDoctrineSsotTest(unittest.TestCase):
+    """#494: the skill is the doctrine SSOT; the agent only delegates to it."""
+
+    def read(self, path: Path) -> str:
+        return path.read_text(encoding="utf-8")
+
+    @staticmethod
+    def body_of(agent_text: str) -> str:
+        """Return the agent body after the YAML frontmatter block."""
+        return agent_text.split("---", 2)[2]
+
+    def test_skill_separates_methodology_from_personal_defaults(self) -> None:
+        text = self.read(COACH_SKILL)
+        part_a = "## Part A — Immutable Coaching Methodology"
+        part_b = "## Part B — Frederic's Standing Personal Defaults"
+        self.assertIn(part_a, text)
+        self.assertIn(part_b, text)
+        self.assertLess(text.index(part_a), text.index(part_b))
+
+    def test_skill_retains_home_rule_6_and_live_server_name(self) -> None:
+        text = self.read(COACH_SKILL)
+        for fragment in (
+            "NEVER use Percentage of FTP",
+            "intervals_get_sport_settings",
+            "Warm-up",
+            "Work Intervals",
+            "Recovery / Rest Periods",
+            "Wind-down / Cool-down",
+            "COACH_MAIN",
+        ):
+            with self.subTest(fragment=fragment):
+                self.assertIn(fragment, text)
+        self.assertNotIn("coach_mcp", text)
+
+    def test_skill_retains_personal_defaults(self) -> None:
+        text = self.read(COACH_SKILL)
+        for fragment in (
+            "Mondays and Wednesdays",
+            "Natural Cadence",
+            "RoboPacer",
+            "Kettlebell",
+        ):
+            with self.subTest(fragment=fragment):
+                self.assertIn(fragment, text)
+
+    def test_agent_wrapper_delegates_and_drops_duplicated_doctrine(self) -> None:
+        body = self.body_of(self.read(COACH_AGENT))
+        self.assertIn('skill({ id: "coach" })', body)
+        self.assertIn("kis-yagni", body)
+        for heading in (
+            "Mandatory Core Coaching Principles",
+            "Weekly Rhythm Blueprint",
+            "Banister Model",
+            "Response Format Blueprint",
+            "Intervals.icu MCP Tool Capabilities",
+        ):
+            with self.subTest(heading=heading):
+                self.assertNotIn(heading, body)
 
 
 class RealRepositoryTests(unittest.TestCase):
