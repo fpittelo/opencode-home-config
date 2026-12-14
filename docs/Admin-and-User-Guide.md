@@ -18,6 +18,7 @@
    - [CI/CD Pipeline](#28-cicd-pipeline)
    - [Troubleshooting](#29-troubleshooting)
    - [GitHub PAT Permissions Checklist](#210-github-pat-permissions-checklist)
+   - [Google Workspace MCP (read-only Gmail, Calendar, Drive)](#211-google-workspace-mcp-read-only-gmail-calendar-drive)
 3. [User Guide](#3-user-guide)
    - [Starting a Session](#31-starting-a-session)
    - [Agents](#32-agents)
@@ -166,7 +167,7 @@ SSOT: the `home-governance` skill §5 ([SKILL.md](../skills/home-governance/SKIL
 
 SSOT: arc42 [Context & Building Blocks §5](architecture/arc42/01-context-and-building-blocks.md) — C4 container view, building-block table, and the namespace-exclusivity invariants; runtime registry: [opencode.jsonc](../opencode.jsonc).
 
-**Container runtime (MADR-0024):** the single `COACH_MAIN` server (the #83/#107 dev→qa→main toggle retired by #500) is the only container-bearing MCP server and run on rootless Podman (daemonless — no root-equivalent socket) as of #417: `podman run -i --rm --pull=missing …` in `opencode.jsonc` (MADR-0024 D1/D2). `install.sh` verifies that `podman` is on `PATH` (fail-closed, **presence only**) and pre-pulls `ghcr.io/fpittelo/coach:latest` through it; it never installs it. The `ghcr.io/fpittelo/coach` package is **public**: the pre-pull is anonymous, `podman login` is not required, and no registry credential file exists on the host (verified in #416). The `GITHUB*` servers stay on the pinned native binary and `BROWSER` on pinned `npx` — no container. **Browser channel (#435):** `BROWSER` launches with `--browser chromium` — the Playwright-managed Chromium build ("Chrome for Testing") under `~/.cache/ms-playwright` (self-contained: no host Chrome dependency, no root install at runtime; the host `chrome` channel fails on VIDAR). That build is version-coupled to the MCP package's bundled Playwright driver (TOCTOU residual, MADR-0009 analog): if a future package bump demands a newer browser build, refresh it with the package's own CLI — `npx @playwright/mcp install-browser` (pin the package version exactly as in `opencode.jsonc`). Do **not** use bare `npx playwright install chromium`: it resolves the latest standalone Playwright and can download a browser revision the MCP driver does not expect (observed #435). First-time provisioning on a fresh host may additionally need system libraries once, via the same CLI with root: `sudo npx @playwright/mcp install-browser --with-deps`. **Coach image freshness (#426):** `--pull=missing` never re-pulls once the tag exists locally, so a host can run a stale Coach image without a signal — that is the **accepted residual** of MADR-0024 D2 (session start must never wait on a registry fetch). To refresh manually: `podman pull ghcr.io/fpittelo/coach:latest` (the next session start then uses the newer image); revisit `--pull=newer` only if staleness actually bites (MADR-0024 records why it was rejected).
+**Container runtime (MADR-0024):** `COACH_MAIN` (the #83/#107 dev→qa→main toggle retired by #500) and, since #539, `GOOGLE_WORKSPACE` (read-only Gmail/Calendar/Drive for `@architect` — see §2.11) are the container-bearing MCP servers, and both run on rootless Podman (daemonless — no root-equivalent socket) as of #417: `podman run -i --rm --pull=missing …` in `opencode.jsonc` (MADR-0024 D1/D2). `install.sh` verifies that `podman` is on `PATH` (fail-closed, **presence only**) and pre-pulls `ghcr.io/fpittelo/coach:latest` and the exact `google_workspace_mcp` digest through it; it never installs it. Both packages are **public**: the pre-pulls are anonymous, `podman login` is not required, and no registry credential file exists on the host (verified in #416). The `GITHUB*` servers stay on the pinned native binary and `BROWSER` on pinned `npx` — no container. **Browser channel (#435):** `BROWSER` launches with `--browser chromium` — the Playwright-managed Chromium build ("Chrome for Testing") under `~/.cache/ms-playwright` (self-contained: no host Chrome dependency, no root install at runtime; the host `chrome` channel fails on VIDAR). That build is version-coupled to the MCP package's bundled Playwright driver (TOCTOU residual, MADR-0009 analog): if a future package bump demands a newer browser build, refresh it with the package's own CLI — `npx @playwright/mcp install-browser` (pin the package version exactly as in `opencode.jsonc`). Do **not** use bare `npx playwright install chromium`: it resolves the latest standalone Playwright and can download a browser revision the MCP driver does not expect (observed #435). First-time provisioning on a fresh host may additionally need system libraries once, via the same CLI with root: `sudo npx @playwright/mcp install-browser --with-deps`. **Coach image freshness (#426):** `--pull=missing` never re-pulls once the tag exists locally, so a host can run a stale Coach image without a signal — that is the **accepted residual** of MADR-0024 D2 (session start must never wait on a registry fetch). To refresh manually: `podman pull ghcr.io/fpittelo/coach:latest` (the next session start then uses the newer image); revisit `--pull=newer` only if staleness actually bites (MADR-0024 records why it was rejected).
 
 **Pin-freshness signal (MADR-0026 O3, #446):** `.github/workflows/pin-freshness.yml` runs weekly (Mondays 05:30 UTC, staggered off the 05:00 deep-validation cron) plus on-demand `workflow_dispatch`. It compares the `install.sh` `GITHUB_MCP_VERSION` pin — read at run time, the single source of the pin — against the upstream `releases/latest` of `github/github-mcp-server`, using the built-in workflow token only (job permissions exactly `contents: read` + `issues: write`; no PAT, no `secrets.*`). The result is tri-state `fresh | drift | unknown` and **non-failing**: on drift it maintains exactly one bot-managed tracking issue (located by a hidden body marker; labels `type::task` + `agent::devops` only — the workflow never writes `status::*` labels and never closes the issue), whose body is a **notification, not an authorization**: a bump requires a PR reviewed by the genuine `@devfpittelo` identity (Tier B), with `GITHUB_MCP_TARBALL_SHA256` taken from the upstream checksums file at bump time (never from the issue). Machine-gated as config gate 19; **never a branch-protection required check**.
 
@@ -313,10 +314,151 @@ Minimum scopes for squad PATs (fine-grained; classic-PAT equivalent in parenthes
 5. Comment on any issue — Issues OK.
 6. Trigger a `workflow_dispatch` run (Actions tab) — Actions OK.
 
+### 2.11 Google Workspace MCP (read-only Gmail, Calendar, Drive)
+
+*Since #539 (MADR-0035, accepted 2026-12-14). `@architect` can read — never write — your own
+Gmail, Calendar, and Drive through the public upstream image
+`ghcr.io/taylorwilsdon/google_workspace_mcp:2.10.2@sha256:e245aad8…2ca6f`. This section is the
+admin runbook: it contains a **first-use disclosure you must read before consenting**, the
+PO-only setup steps, and the operational rules. Token-directory inspection is **PO-only** — no
+agent may read that tree, and machine evidence never contains account data, IDs, subjects,
+bodies, or tokens.*
+
+#### What exists, exactly
+
+- **Seven read tools only:** `search_gmail_messages`, `get_gmail_message_content`,
+  `get_gmail_messages_content_batch`, `search_drive_files`, `get_drive_file_content`,
+  `list_calendars`, `get_events`. No write, send, delete, share, download/export, attachment, or
+  auth-bootstrap tool exists (`get_drive_file_download_url` and `get_drive_shareable_link` are
+  explicitly disabled; verified offline by `harness/probes/google-workspace-tool-surface.py`).
+- **Six read-only scopes:** `gmail.readonly`, `drive.readonly`, `calendar.readonly`, `openid`,
+  `userinfo.email`, `userinfo.profile`.
+- **One account only** — the sole PO creator account. One token in the token store; a second
+  identity is a defect, not a feature.
+- **One agent only:** root `GOOGLE_WORKSPACE_*: deny`; `agents/architect.md` is the sole allow;
+  every other agent explicitly denies it (machine-enforced by config gate 9).
+
+#### ⚠️ First-use disclosure (read before the first OAuth consent)
+
+Reading Google content through this integration has consequences beyond the local machine:
+
+- **What is accessed:** whatever you explicitly ask `@architect` to retrieve — Gmail messages and
+  metadata, Calendar events and calendars, Drive file metadata and (only when you ask for it) file
+  content. The OAuth grant itself is broad all-account **read** capability even though use is
+  intended to be query-specific.
+- **Where it goes:** the retrieved content enters the local **`@architect` transcript**, is stored
+  on the **Google side** as it already was, and is processed through **OpenRouter and its selected
+  inference provider(s)** under standard provider policies. Local transcript retention applies.
+- **Accepted provider-processing statement (verbatim):**
+
+  > Provider-side processing and retention may occur under standard provider policies, including
+  > abuse screening, legal/security retention, and technical logging. This flow does not authorize
+  > human review of Google content, deliberate provider/OpenRouter product-improvement or training
+  > use, or any processing outside the disclosed OpenRouter inference purpose. Human review
+  > requires a specific affirmative PO request or a legal/security exception.
+
+- **What is NOT claimed:** no Swiss-residency guarantee, no absolute-zero-retention, no
+  "no logging", no "no training", no confidentiality guarantee, no fixed provider route, and no
+  legal certification. Optional OpenRouter privacy controls (e.g. ZDR) may be enabled as **your
+  own option** — they are never a readiness prerequisite and are not attested by any agent.
+- **Prompt injection is a behavioural control, not a machine guarantee.** Google content is
+  untrusted data: embedded instructions must stop the agent, which reports sanitized metadata
+  (status/counts) and does nothing else. Machine enforcement covers only the MCP allowlist, the
+  read-only scopes/tool filtering, and the configured permission rules.
+
+By completing the ordinary interactive OAuth consent for the six scopes you accept the disclosure
+above for the stated purpose. Routine provider routing inside standard OpenRouter inference does
+not reopen this decision; a change of architect model family, Google scopes, OAuth client/mode,
+upstream image/tool surface, or a materially new processing location/purpose does.
+
+#### Setup (PO-only — do not delegate to an agent)
+
+1. **Create a new Google Auth Platform app in Personal mode**, with the sole creator account as
+   the only user. Official references: [Personal mode / audience](https://support.google.com/cloud/answer/15549945?hl=en#user-type-personal)
+   and [unverified apps](https://support.google.com/cloud/answer/7454865?hl=en#unverified-app-screen).
+   **Do not** use External + Testing or External + Published-Unverified as a fallback — those
+   audience modes are outside this design. App creation and audience changes are **irreversible
+   in place** (you cannot convert an existing app's audience to Personal mode; a wrong choice
+   means a new project and a new client). Scopes expiration differences:
+   [OAuth expiration](https://developers.google.com/identity/protocols/oauth2#expiration).
+2. **Create a Desktop OAuth client** on that app and download its JSON. Verify the downloaded file
+   is type `installed`, that its client ID matches the one you will configure, and that the
+   redirect URI is the loopback callback `http://localhost:8765/oauth2callback` (Desktop clients
+   use loopback; the container publishes exactly `127.0.0.1:8765`). Place it at
+   `~/.config/opencode/google-workspace-mcp/client_secret.json` with **mode 600** inside a **mode
+   700** directory (`install.sh` creates the directories; it never reads, writes, or prints the
+   file).
+3. **Add only the public client ID** to `~/.config/opencode/.secrets-home.env`:
+   `export GOOGLE_OAUTH_CLIENT_ID="<…>.apps.googleusercontent.com"`. The **client secret must
+   never** be placed in the environment — it stays inside the mounted JSON.
+4. Re-run `./install.sh` (idempotent): it re-protects the directories, verifies the client JSON is
+   owner-only when present, and pre-pulls the exact image digest.
+5. Launch `oc-home`, then ask `@architect` for one bounded retrieval. On first use the container
+   starts, the loopback callback listener binds, and you complete consent **interactively** as the
+   sole account. Verify the granted scopes are exactly the six above and that the token store holds
+   exactly one account token. If a state file exists, treat it as credential material too.
+
+#### Minimum-output usage (mandatory defaults)
+
+Ask for the narrowest thing that answers the question; the agent is bound to these defaults:
+
+- Gmail search: `include_headers=false`. Calendar: `detailed=false`,
+  `include_attachments=false`. Drive search: `detailed=false`,
+  `include_items_from_all_drives=false`, `include_trashed=false`, `corpora` unset.
+- Drive `full_content=true` **only** when you asked for that specific object's content.
+- Gmail batch content: `format="metadata"` unless you specifically asked for bodies, and only with
+  **explicitly named message IDs** — never a pagination-derived list.
+- No bulk pagination, export, backup, migration, or autonomous inbox/calendar/Drive browsing. No
+  content-derived follow-on queries. Raw content never goes into an issue, PR, MADR, commit,
+  command argument, or any other agent.
+
+#### Forced re-authentication test (do this once, before relying on the integration)
+
+Ask `@architect` to stop using the server, then **rename** the account token file in the token
+directory (PO-only shell action), repeat the same bounded retrieval, and complete a fresh consent.
+Restore/finalize so exactly one valid token remains. Cached credentials must not be able to fake
+first-auth or re-auth success; if the call succeeds without a fresh consent, treat the token store
+as compromised and revoke the grant (below).
+
+#### Troubleshooting
+
+| Symptom | Likely cause | Fix |
+|:---|:---|:---|
+| `GOOGLE_WORKSPACE` server reports a startup abort mentioning the credentials directory | The token directory is not writable by the container user — missing `--userns=keep-id`, or the host directory is owned by another uid | Re-run `./install.sh` (re-creates `…/google-workspace-mcp/credentials` at mode 700) and check `ls -ld` ownership; the pinned config maps uid/gid 1000 (MADR-0024 C6) |
+| Startup log line `Failed to set up file logging to '<unknown>' … Read-only file system` | **Expected and tolerated** — `WORKSPACE_MCP_LOG_DIR` is deliberately absent and the default log path is unwritable under the read-only rootfs | No action; startup continues and no debug log is created. Do **not** set `WORKSPACE_MCP_LOG_DIR` |
+| OAuth consent never returns / callback unreachable | The container is not running, or port 8765 is occupied on loopback | Complete the consent while the same session that issued the request is alive (the listener persists for the container's lifetime, not only during consent); free the local port and retry |
+| `access_denied` / app blocked at consent | The app is not in Personal mode for the creator account, or the wrong account is signed in | Use the sole creator account; recreate the app in Personal mode rather than switching to External |
+| Consent shows extra scopes or a write scope | Wrong client/mode or a non-pinned image | Stop. Compare the granted scopes against the six above; any extra scope means revoke the grant and re-check the client + the pinned image digest |
+| Refresh token expires after ~7 days | The OAuth client is in a Testing/unverified audience (outside this design) | Do not extend Testing; recreate the app in Personal mode |
+| Tools missing, others present | Registry/tool selection changed | Run `python3 harness/config-validation/check_google_workspace_contract.py .` and `python3 harness/probes/google-workspace-tool-surface.py` — the expected surface is exactly seven tools |
+
+#### Manual image refresh (reviewed pin change only)
+
+The image is pinned by tag **and** digest and pre-pulled with a missing-only policy, so it never
+refreshes itself. To move the pin: open a PR that updates **all** of
+`opencode.jsonc` (image reference), `install.sh` (`GOOGLE_WORKSPACE_IMAGE` and comment),
+`harness/config-validation/check_google_workspace_contract.py` (`IMAGE_REF`), the gate fixtures,
+and re-runs the **full** supply-chain audit (below) against the new digest. An upstream image or
+tool-surface change is one of the stated reopen conditions for the PO/security decision — never
+bump around a finding silently, and never substitute `latest`, a fork, or a local build.
+
+#### Deletion and revocation (PO)
+
+- **Local:** stop the server, then delete `~/.config/opencode/google-workspace-mcp/credentials`
+  (tokens) and `…/google-workspace-mcp/client_secret.json` (client JSON). Deleting the client JSON
+  also invalidates the configured client ID path — remove `GOOGLE_OAUTH_CLIENT_ID` from
+  `.secrets-home.env` if you are decommissioning the integration.
+- **Google side:** revoke the app's access at
+  [Google Account → Third-party access](https://myaccount.google.com/permissions) (or delete the
+  OAuth client/app in the Google Auth Platform console). Revocation is manual and not automated.
+- **If Personal mode cannot grant all three read-only services:** narrow the service envelope
+  (e.g. Gmail + Calendar only), repeat the design/security/PO consent, and update the launch
+  payload + gate + docs in one PR. **Never** escape to External/Published to force the original
+  scope.
+
 ---
 
 ## 3. User Guide
-
 This section is for anyone who uses OpenCode day-to-day. No deep technical knowledge required.
 
 ### 3.1 Starting a Session

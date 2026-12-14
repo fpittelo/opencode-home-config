@@ -1,0 +1,16 @@
+PASS help-smoke (one-string /bin/sh -c contract)
+PASS offline tools/list (seven read-only tools)
+{
+  "image": "ghcr.io/taylorwilsdon/google_workspace_mcp:2.10.2@sha256:e245aad8ef09e3408eec2e81e81ebbbfecb276edce4bfa49d473b7a6a382ca6f",
+  "launch": "exec /app/.venv/bin/python main.py --transport stdio --single-user --read-only --tool-tier core --tools gmail calendar drive --disabled-tools get_drive_file_download_url get_drive_shareable_link",
+  "expected_tools": [
+    "get_drive_file_content",
+    "get_events",
+    "get_gmail_message_content",
+    "get_gmail_messages_content_batch",
+    "list_calendars",
+    "search_drive_files",
+    "search_gmail_messages"
+  ],
+  "result": "pass"
+}
