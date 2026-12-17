@@ -58,10 +58,13 @@ This table is the **canonical operational transition contract**; `home-governanc
 | `status::ready` → `status::in-progress` | `@scrum-master` | Deterministic dispatch order (below) and WIP=1 hold (no other `status::in-progress` in the sprint). |
 | `status::in-progress` → `status::review` | PR author (`@developer` / `@devops`) | PR targets `main` **and** the required CI is green. |
 | Formal review decision (`APPROVE` / `REQUEST_CHANGES`) | `@code-reviewer` | Records the decision only — never writes labels, never merges, never closes. |
-| Squash merge into `main` | PR author (`@developer` / `@devops`) | Only after `@code-reviewer` formal `APPROVE` **and** green CI. The author **does not** set `status::done`. |
+| `status::review` → `status::in-progress` (rework) | PR author (`@developer` / `@devops`) | Only after a **genuine formal `REQUEST_CHANGES`** on this issue's PR — the **same issue in the same sprint**: continuation of the existing dispatch, never a new `status::ready` selection. `@code-reviewer` still never writes labels. |
+| Squash merge into `main` | PR author (`@developer` / `@devops`) | Only after `@code-reviewer` formal `APPROVE` covering the **current PR head** **and** green CI. The author **does not** set `status::done`. |
 | `status::review` → `status::done` + issue close | `@scrum-master` | All five DoD criteria verified (including exact-SHA Deep Validation) **and** the closing summary comment exists. |
 
 The five-state taxonomy gains **no new status**: a merged issue awaiting asynchronous Deep Validation (or any other outstanding DoD evidence) **remains `status::review`** until `@scrum-master` closes it out.
+
+**Rework is a continuation, not a new dispatch (#550, MADR-0013 clarification):** after a formal `REQUEST_CHANGES` the issue keeps the sprint's single **WIP=1** slot — `@scrum-master` dispatches no replacement child and no issue returns to `status::ready`. The author returns `status::in-progress` → `status::review` only when the PR still targets `main` **and** required CI is green on the **current head**, and requests re-review; the squash merge then requires a genuine formal `APPROVE` covering that current head.
 
 ### Deterministic Dispatch Order
 

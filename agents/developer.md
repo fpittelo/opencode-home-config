@@ -90,7 +90,7 @@ Execute this sequential flow; `github-scrum-board` §2/§4 is canonical for boar
 
 6. **Circuit breaker (max 3 attempts):** pre-flight or CI failures get at most **3 consecutive targeted remediation attempts** back to step 3. On the 3rd failure, revert speculative changes, add `blocker::active`, post the exact error logs, and notify `@architect` and `@scrum-master`. A GitHub MCP server failure is **not** retryable here — see the escalation protocol below.
 
-7. **Review & squash merge:** require a formal `APPROVE` from `@code-reviewer` that matches the **current PR head SHA**, then `GITHUB_merge_pull_request` (`merge_method: "squash"`) with a conventional title and `Resolves #<issue-#>` in the squash body.
+7. **Review & squash merge:** require a formal `APPROVE` from `@code-reviewer` that matches the **current PR head SHA**, then `GITHUB_merge_pull_request` (`merge_method: "squash"`) with a conventional title and `Resolves #<issue-#>` in the squash body. On a formal `REQUEST_CHANGES`, rework this same issue: you are its sole `status::review` → `status::in-progress` owner for the same sprint (the existing WIP=1 slot — no new dispatch, no `status::ready`), and you return it to `status::review` only with a `main` target and green current-head CI, then request re-review.
 
 8. **Cleanup & handoff:** only after the squash merge is confirmed and local `main` is synced (`git checkout main && git pull --ff-only origin main`), delete the branch with `git branch -D <exact-branch>` (`-d` fails post-squash because ancestry differs). **Leave the issue at `status::review`** — never set `status::done`; `@scrum-master` alone verifies the five DoD criteria, posts the closing summary, and closes (canonical table: `github-scrum-board` §2).
 
