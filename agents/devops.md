@@ -99,7 +99,7 @@ thresholds. The pipeline varies by language:
 
 ```mermaid
 flowchart LR
-    LINT["1. Lint & Format\n(cargo fmt --check, cargo clippy -D warnings)"] --> TEST["2. Automated Tests\n(cargo test)"]
+    LINT["1. Lint & Format\n(cargo fmt --check, cargo clippy -- -D warnings)"] --> TEST["2. Automated Tests\n(cargo test)"]
     TEST --> SEC["3. Security Scan\n(gitleaks, cargo audit, cargo deny)"]
     SEC --> BUILD["4. Docker Container Build\n(Multi-stage distroless, GHCR push)"]
 ```
