@@ -50,17 +50,23 @@ comma-split value as a SET equals code_security/secret_protection/dependabot
 removed-server case; two positive controls prove the valid config and a
 reordered toolset value pass.
 
-The GITHUB_CODE_REVIEWER `issues` read posture is pinned the same way (#526,
-MADR-0022 addendum 2026-12-13): the server exists enabled, launches
-``github-mcp-server``, carries exactly one ``--toolsets=`` whose SET equals
-{context, repos, pull_requests, issues} (a reordered CSV passes; a dropped
-``issues`` fails), carries neither ``--features`` nor ``--read-only``, and
-exactly four issue-write tool denies (``issue_write``, ``add_issue_comment``,
-``sub_issue_write``, ``update_issue_comment``) exist ONLY in code-reviewer.md,
-after the ``GITHUB_CODE_REVIEWER_*: allow`` line and in that exact order
-(last-match-wins). Negative cases cover each missing deny, a wrong value, a
-reordered pair, a deny before the allow, a deny in another agent, a
-root-level tool-specific key, and an unknown reviewer tool key.
+The GITHUB_CODE_REVIEWER write-surface reduction is pinned the same way (#528
+Option 1, #563, MADR-0022 addendum 2026-12-17): the server exists enabled,
+launches ``github-mcp-server``, carries exactly one ``--toolsets=`` whose SET
+equals {context, repos, pull_requests, issues} (a reordered CSV passes; a
+dropped ``issues`` fails), carries exactly one ``--exclude-tools=`` whose SET
+equals the 15-name non-review write deny set (set equality; reorder passes,
+missing/extra/duplicate/typo fails by set AND by effect), carries none of
+``--features``, ``--read-only`` or ``--lockdown-mode``, and exactly fifteen
+ordered tool denies exist ONLY in code-reviewer.md, after the
+``GITHUB_CODE_REVIEWER_*: allow`` line and in that exact order
+(last-match-wins) while both formal review-write tools remain allowed. The
+tool-name-only inventory fixture is bound to the install.sh pin, the configured
+toolset set, and the gate deny/exclude set. Negative cases cover each missing
+deny, a wrong value, reordering, a deny before the allow, a deny in another
+agent, a root-level tool-specific key, an unknown reviewer tool key, every
+exclude/flag/toolset mutation, fixture pin/toolset/exclude mismatch, and a
+simulated new upstream write missing from the deny set.
 
 The #494 contract pins the coach doctrine split: ``skills/coach/SKILL.md`` is
 the single coaching SSOT (Part A immutable methodology vs Part B Frederic's
@@ -115,21 +121,90 @@ NAMESPACE_CASES = {
 # GITHUB_PROJECTS (#400) retired with the Projects v2 namespace.
 PARTIAL_ALLOW_CASES = {}
 
-# #526 (MADR-0022 addendum 2026-12-13): the reviewer server exposes exactly
-# these four toolsets — `issues` is added for independent AC reads.
+# #526/#528 (MADR-0022 addenda 2026-12-13 / 2026-12-17): the reviewer server
+# exposes exactly these four toolsets, with one 15-name --exclude-tools process
+# layer mirroring the ordered permission denies.
 REVIEWER_TOOLSETS = ("context", "repos", "pull_requests", "issues")
+REVIEWER_REVIEW_WRITE_TOOLS = (
+    "pull_request_review_write",
+    "add_comment_to_pending_review",
+)
+# Single ordered non-review write deny/exclude set (#528 Option 1, #563).
+REVIEWER_DENY_TOOLS = (
+    "issue_write",
+    "add_issue_comment",
+    "sub_issue_write",
+    "update_issue_comment",
+    "merge_pull_request",
+    "create_pull_request",
+    "update_pull_request",
+    "update_pull_request_branch",
+    "add_reply_to_pull_request_comment",
+    "push_files",
+    "create_or_update_file",
+    "delete_file",
+    "create_branch",
+    "create_repository",
+    "fork_repository",
+)
+REVIEWER_DENY_KEYS = tuple(
+    f"GITHUB_CODE_REVIEWER_{tool}" for tool in REVIEWER_DENY_TOOLS
+)
+REVIEWER_EXCLUDE_ARG = "--exclude-tools=" + ",".join(REVIEWER_DENY_TOOLS)
 REVIEWER_COMMAND = (
     "{env:HOME}/.local/bin/github-mcp-server",
     "stdio",
     "--toolsets=context,repos,pull_requests,issues",
+    REVIEWER_EXCLUDE_ARG,
 )
-# Required issue-write denies, in mandated order (last-match-wins).
-REVIEWER_DENY_KEYS = (
-    "GITHUB_CODE_REVIEWER_issue_write",
-    "GITHUB_CODE_REVIEWER_add_issue_comment",
-    "GITHUB_CODE_REVIEWER_sub_issue_write",
-    "GITHUB_CODE_REVIEWER_update_issue_comment",
+# v2.2.0 tool-name-only inventory (43 tools = 26 read + 2 review-write + 15
+# non-review write). No schema/description snapshots.
+REVIEWER_TOOLS = (
+    "add_comment_to_pending_review",
+    "add_issue_comment",
+    "add_reply_to_pull_request_comment",
+    "create_branch",
+    "create_or_update_file",
+    "create_pull_request",
+    "create_repository",
+    "delete_file",
+    "fork_repository",
+    "get_commit",
+    "get_file_contents",
+    "get_label",
+    "get_latest_release",
+    "get_me",
+    "get_release_by_tag",
+    "get_tag",
+    "get_team_members",
+    "get_teams",
+    "issue_read",
+    "issue_write",
+    "list_branches",
+    "list_commits",
+    "list_issue_fields",
+    "list_issue_types",
+    "list_issues",
+    "list_pull_requests",
+    "list_releases",
+    "list_repository_collaborators",
+    "list_tags",
+    "merge_pull_request",
+    "pull_request_read",
+    "pull_request_review_write",
+    "push_files",
+    "search_code",
+    "search_commits",
+    "search_issues",
+    "search_pull_requests",
+    "search_repositories",
+    "sub_issue_write",
+    "ui_get",
+    "update_issue_comment",
+    "update_pull_request",
+    "update_pull_request_branch",
 )
+REVIEWER_INVENTORY_REL = Path("harness") / "config-validation" / "reviewer-tool-inventory.json"
 
 AGENT_NAMES = (
     "architect",
@@ -233,13 +308,28 @@ def agent_spec_text(name: str, rules: dict[str, str]) -> str:
     return "\n".join(lines)
 
 
+def valid_reviewer_fixture() -> dict[str, object]:
+    """Canonical v2.2.0 tool-name-only reviewer inventory fixture."""
+    return {
+        "mcp_version": "2.2.0",
+        "toolsets": list(REVIEWER_TOOLSETS),
+        "tools": list(REVIEWER_TOOLS),
+        "review_write_tools": list(REVIEWER_REVIEW_WRITE_TOOLS),
+        "non_review_write_set": list(REVIEWER_DENY_TOOLS),
+        "exclude_tools": list(REVIEWER_DENY_TOOLS),
+    }
+
+
 def build_repo(
     permission: dict[str, str],
     agent_rules: dict[str, dict[str, str]],
     config_text: str | None = None,
     mcp: dict[str, object] | None = None,
+    reviewer_fixture: dict[str, object] | None = None,
+    reviewer_fixture_text: str | None = None,
+    install_text: str | None = None,
 ) -> Path:
-    """Materialize a throwaway repo (opencode.jsonc + agents/) and return it."""
+    """Materialize a throwaway repo (opencode.jsonc + agents/ + fixture) and return it."""
     root = Path(tempfile.mkdtemp())
     agents_dir = root / "agents"
     agents_dir.mkdir()
@@ -257,6 +347,25 @@ def build_repo(
         (agents_dir / f"{name}.md").write_text(
             agent_spec_text(name, rules), encoding="utf-8"
         )
+    inventory_path = root / REVIEWER_INVENTORY_REL
+    inventory_path.parent.mkdir(parents=True, exist_ok=True)
+    if reviewer_fixture_text is not None:
+        inventory_path.write_text(reviewer_fixture_text, encoding="utf-8")
+    else:
+        fixture = (
+            valid_reviewer_fixture()
+            if reviewer_fixture is None
+            else reviewer_fixture
+        )
+        inventory_path.write_text(
+            json.dumps(fixture, indent=2) + "\n", encoding="utf-8"
+        )
+    (root / "install.sh").write_text(
+        'GITHUB_MCP_VERSION="2.2.0"\n'
+        if install_text is None
+        else install_text,
+        encoding="utf-8",
+    )
     return root
 
 
@@ -639,12 +748,13 @@ class OpenRouterServerKeyTests(GateTestCase):
 
 
 class ReviewerIssueToolsetPolicyTests(GateTestCase):
-    """#526: reviewer `issues` read posture is machine-pinned (AC1-AC4, AC8).
+    """#526/#528: reviewer toolset + 15-name write-surface reduction are pinned.
 
-    The `issues` toolset ships four write-capable tools on the pinned v2.2.0
-    binary, so the toolset grant is only acceptable with the four tool-level
-    denies after the namespace allow (last-match-wins) and no process-wide
-    `--read-only` (which would strip the mandatory PR review tools).
+    The pinned v2.2.0 four-toolset surface advertises 43 tools: 26 read,
+    2 formal review-write, and 15 non-review write tools. The reviewer allows
+    only the two formal review-write tools; the 15 are denied at the OpenCode
+    permission layer after the namespace allow (last-match-wins) AND excluded
+    at the MCP process layer by exactly one set-equal --exclude-tools argument.
     """
 
     def run_with_command(self, command: list[str]) -> subprocess.CompletedProcess[str]:
@@ -736,6 +846,131 @@ class ReviewerIssueToolsetPolicyTests(GateTestCase):
         command = list(REVIEWER_COMMAND) + ["--read-only"]
         self.assert_gate_fails(
             self.run_with_command(command), "GITHUB_CODE_REVIEWER", "--read-only"
+        )
+
+    def test_lockdown_mode_flag_fails(self) -> None:
+        command = list(REVIEWER_COMMAND) + ["--lockdown-mode"]
+        self.assert_gate_fails(
+            self.run_with_command(command),
+            "GITHUB_CODE_REVIEWER",
+            "--lockdown-mode",
+        )
+
+    # --- AC2: exactly one set-equal 15-tool --exclude-tools ---------------
+
+    def test_missing_exclude_argument_fails(self) -> None:
+        command = [
+            arg for arg in REVIEWER_COMMAND if not arg.startswith("--exclude-tools")
+        ]
+        self.assert_gate_fails(
+            self.run_with_command(command), "GITHUB_CODE_REVIEWER", "--exclude-tools"
+        )
+
+    def test_two_exclude_arguments_fail(self) -> None:
+        command = list(REVIEWER_COMMAND) + [REVIEWER_EXCLUDE_ARG]
+        self.assert_gate_fails(
+            self.run_with_command(command), "GITHUB_CODE_REVIEWER", "--exclude-tools"
+        )
+
+    def test_exclude_missing_entry_fails(self) -> None:
+        entries = REVIEWER_DENY_TOOLS[:-1]
+        command = [
+            arg.replace(
+                REVIEWER_EXCLUDE_ARG,
+                "--exclude-tools=" + ",".join(entries),
+            )
+            for arg in REVIEWER_COMMAND
+        ]
+        self.assert_gate_fails(
+            self.run_with_command(command),
+            "GITHUB_CODE_REVIEWER",
+            "--exclude-tools",
+        )
+
+    def test_exclude_extra_entry_fails(self) -> None:
+        entries = (*REVIEWER_DENY_TOOLS, "create_artifact")
+        command = [
+            arg.replace(
+                REVIEWER_EXCLUDE_ARG,
+                "--exclude-tools=" + ",".join(entries),
+            )
+            for arg in REVIEWER_COMMAND
+        ]
+        self.assert_gate_fails(
+            self.run_with_command(command),
+            "GITHUB_CODE_REVIEWER",
+            "--exclude-tools",
+        )
+
+    def test_exclude_duplicate_entry_fails(self) -> None:
+        entries = (*REVIEWER_DENY_TOOLS[:-1], REVIEWER_DENY_TOOLS[0])
+        command = [
+            arg.replace(
+                REVIEWER_EXCLUDE_ARG,
+                "--exclude-tools=" + ",".join(entries),
+            )
+            for arg in REVIEWER_COMMAND
+        ]
+        self.assert_gate_fails(
+            self.run_with_command(command),
+            "GITHUB_CODE_REVIEWER",
+            "--exclude-tools",
+        )
+
+    def test_exclude_typo_fails_by_effect(self) -> None:
+        """A typo'd exclude is silently ignored upstream and leaves a write."""
+        typo = "merge_pull_requests"
+        entries = tuple(
+            typo if tool == "merge_pull_request" else tool
+            for tool in REVIEWER_DENY_TOOLS
+        )
+        command = [
+            arg.replace(
+                REVIEWER_EXCLUDE_ARG,
+                "--exclude-tools=" + ",".join(entries),
+            )
+            for arg in REVIEWER_COMMAND
+        ]
+        self.assert_gate_fails(
+            self.run_with_command(command),
+            "GITHUB_CODE_REVIEWER",
+            "merge_pull_request",
+            "effective",
+        )
+
+    def test_reordered_exclude_csv_passes(self) -> None:
+        """Set equality, not string equality (anti-brittleness guard)."""
+        command = [
+            arg.replace(
+                REVIEWER_EXCLUDE_ARG,
+                "--exclude-tools=" + ",".join(reversed(REVIEWER_DENY_TOOLS)),
+            )
+            for arg in REVIEWER_COMMAND
+        ]
+        proc = self.run_with_command(command)
+        self.assertEqual(
+            proc.returncode,
+            0,
+            f"expected exit 0, got {proc.returncode}:\n{proc.stdout}{proc.stderr}",
+        )
+
+    def test_review_write_tool_excluded_fails(self) -> None:
+        entries = (
+            "pull_request_review_write",
+            *REVIEWER_DENY_TOOLS[1:],
+        )
+        command = [
+            arg.replace(
+                REVIEWER_EXCLUDE_ARG,
+                "--exclude-tools=" + ",".join(entries),
+            )
+            for arg in REVIEWER_COMMAND
+        ]
+        self.assert_gate_fails(
+            self.run_with_command(command),
+            "GITHUB_CODE_REVIEWER",
+            "pull_request_review_write",
+            "review",
         )
 
     def test_wrong_binary_basename_fails(self) -> None:
@@ -837,6 +1072,89 @@ class ReviewerIssueToolsetPolicyTests(GateTestCase):
             0,
             f"expected exit 0, got {proc.returncode}:\n{proc.stdout}{proc.stderr}",
         )
+
+
+class ReviewerInventoryFixtureTests(GateTestCase):
+    """#528 AC3/C1-C2: the versioned fixture is bound to pin/config/gate."""
+
+    def run_with_fixture(
+        self,
+        fixture: dict[str, object] | None = None,
+        fixture_text: str | None = None,
+        install_text: str | None = None,
+    ) -> subprocess.CompletedProcess[str]:
+        return run_checker(
+            build_repo(
+                valid_permission(),
+                {},
+                reviewer_fixture=fixture,
+                reviewer_fixture_text=fixture_text,
+                install_text=install_text,
+            )
+        )
+
+    def test_fixture_pin_mismatch_fails(self) -> None:
+        fixture = valid_reviewer_fixture()
+        fixture["mcp_version"] = "2.2.1"
+        self.assert_gate_fails(
+            self.run_with_fixture(fixture),
+            "mcp_version",
+            "GITHUB_MCP_VERSION",
+        )
+
+    def test_fixture_toolset_mismatch_fails(self) -> None:
+        fixture = valid_reviewer_fixture()
+        fixture["toolsets"] = ["context", "repos", "pull_requests"]
+        self.assert_gate_fails(self.run_with_fixture(fixture), "toolsets")
+
+    def test_fixture_exclude_mismatch_fails(self) -> None:
+        fixture = valid_reviewer_fixture()
+        fixture["exclude_tools"] = list(REVIEWER_DENY_TOOLS[:-1])
+        self.assert_gate_fails(
+            self.run_with_fixture(fixture), "exclude_tools"
+        )
+
+    def test_simulated_new_upstream_write_missing_from_deny_fails(self) -> None:
+        fixture = valid_reviewer_fixture()
+        fixture["tools"] = [*REVIEWER_TOOLS, "create_artifact"]
+        fixture["non_review_write_set"] = [
+            *REVIEWER_DENY_TOOLS,
+            "create_artifact",
+        ]
+        self.assert_gate_fails(
+            self.run_with_fixture(fixture),
+            "create_artifact",
+            "non_review_write_set",
+        )
+
+    def test_recognized_deny_extras_do_not_weaken_coverage(self) -> None:
+        """deny_set superset of fixture.non_review_write_set is allowed."""
+        fixture = valid_reviewer_fixture()
+        fixture["non_review_write_set"] = list(REVIEWER_DENY_TOOLS[:-1])
+        proc = self.run_with_fixture(fixture)
+        self.assertEqual(
+            proc.returncode,
+            0,
+            f"expected exit 0, got {proc.returncode}:\n{proc.stdout}{proc.stderr}",
+        )
+
+    def test_reordered_fixture_toolsets_pass(self) -> None:
+        fixture = valid_reviewer_fixture()
+        fixture["toolsets"] = list(reversed(REVIEWER_TOOLSETS))
+        proc = self.run_with_fixture(fixture)
+        self.assertEqual(
+            proc.returncode,
+            0,
+            f"expected exit 0, got {proc.returncode}:\n{proc.stdout}{proc.stderr}",
+        )
+
+    def test_invalid_or_missing_fixture_fails_closed(self) -> None:
+        proc = self.run_with_fixture(fixture_text="{ not json }")
+        self.assert_gate_fails(proc, "reviewer-tool-inventory.json")
+        root = build_repo(valid_permission(), {})
+        (root / REVIEWER_INVENTORY_REL).unlink()
+        proc = run_checker(root)
+        self.assert_gate_fails(proc, "reviewer-tool-inventory.json")
 
 
 class CoachDoctrineSsotTest(unittest.TestCase):

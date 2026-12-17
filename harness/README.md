@@ -212,10 +212,17 @@ The mermaid syntax-mode regression suite (stdlib `unittest`) guards `check_merma
 python3 harness/docs-validation/test_check_mermaid_syntax.py
 ```
 
-The namespace-exclusivity regression suite (stdlib `unittest`) guards `check_coach_exclusivity.py` — both governed namespaces (COACH_* #150, BROWSER_* #207/MADR-0009), negative cases per invariant layer, real-repo positive control:
+The namespace-exclusivity regression suite (stdlib `unittest`) guards `check_coach_exclusivity.py` — both governed namespaces (COACH_* #150, BROWSER_* #207/MADR-0009), negative cases per invariant layer, real-repo positive control, plus the #528 reviewer write-surface reduction (15 ordered denies + set-equal `--exclude-tools`, bound inventory fixture, typo-effect and simulated-new-write fail-closed cases):
 
 ```bash
 python3 harness/config-validation/test_check_coach_exclusivity.py
+```
+
+The read-only operator convergence probe (`harness/probes/verify-reviewer-tool-surface.py`, #528 AC5) proves the reviewer MCP surface at both layers — final command with 15 excludes: 28 advertised / 28 OpenCode-effective; same toolsets without excludes: 43 advertised / 28 effective via `opencode debug agents` permission introspection. It sends only MCP `initialize`/`tools/list`, never `tools/call`, and prints no token values or hashes. Its hermetic regression suite is Tier B (`test_reviewer_tool_surface_probe.py`); the probe itself is operator-run at every pin/flag/toolset change and is never wired into CI (no pinned binary download; CI drift control is fail-closed by fixture/process). Evidence is v2.2.0-only — upstream 2.3.0 release statements are release-note-derived, not probe-derived; re-open triggers are any pin bump, `--features` (especially `pull_request_artifacts`), any flag change, toolset add/remove, or upstream composition change.
+
+```bash
+python3 harness/probes/verify-reviewer-tool-surface.py
+python3 harness/config-validation/test_reviewer_tool_surface_probe.py
 ```
 
 The harness native-gate regression suite (stdlib `unittest`) guards `run.sh` toolchain pinning (#256) and the single container-runtime token (#418) — deps retains dev extras, the native gate resolves tools from the project `.venv` (never host PATH) and exits 3 when the venv or a required tool is missing, and the container fallback keeps its isolation flags (`--userns=keep-id` non-root bound, `--network=none`, read-only root) while resolving its runtime from `CONTAINER_RUNTIME` (default `podman`, env-overridable) with no hardcoded `docker` invocation:
@@ -259,7 +266,7 @@ The split is machine-pinned by `harness/config-validation/test_config_gate_tiers
 | 6 | Native MADR schema validator | gate 6 — `check_madr.py .` | — |
 | 7 | Mermaid syntax validator | gate 7 — `check_mermaid.py --syntax .` | — |
 | 8 | Mermaid syntax checker regression suite | — | `test_check_mermaid_syntax.py` |
-| 9 | COACH_*/BROWSER_*/GITHUB_SECURITY_*/OPENROUTER_*/GITHUB_CODE_REVIEWER_* namespace exclusivity + GITHUB_SECURITY flag/toolset pin (`--read-only`, exact toolset set — MADR-0011 C8) + OPENROUTER server-key pin (#510) + reviewer `issues` read posture (exact toolset set `{context,repos,pull_requests,issues}`, four issue-write denies only in `code-reviewer.md` after the namespace allow and in fixed order, no `--features`/`--read-only` — #526) | gate 9 — `check_coach_exclusivity.py .` | `test_check_coach_exclusivity.py` |
+| 9 | COACH_*/BROWSER_*/GITHUB_SECURITY_*/OPENROUTER_*/GITHUB_CODE_REVIEWER_* namespace exclusivity + GITHUB_SECURITY flag/toolset pin (`--read-only`, exact toolset set — MADR-0011 C8) + OPENROUTER server-key pin (#510) + reviewer formal-review-only write surface (exact toolset set `{context,repos,pull_requests,issues}`; single gate-9 SSOT drives the 15 ordered permission denies only in `code-reviewer.md` after the namespace allow AND the reviewer command's one set-equal 15-name `--exclude-tools`; bounded v2.2.0 tool-name-only inventory fixture pinned to install.sh version/toolsets/gate set; review-write tools retained; no `--features`/`--read-only`/`--lockdown-mode`; v2.2.0-only evidence with 2.3.0 release-note limits and named reopen triggers — #526/#528) + read-only operator convergence probe `harness/probes/verify-reviewer-tool-surface.py` (28/28 with excludes; 43 advertised → 28 effective without excludes — operator-run, never CI) | gate 9 — `check_coach_exclusivity.py .` | `test_check_coach_exclusivity.py`, `test_reviewer_tool_surface_probe.py` |
 | 10 | BROWSER launch-flag invariant | gate 10 — `check_browser_launch_flags.py .` | `test_check_browser_launch_flags.py` |
 | 11 | `run.sh` native-gate toolchain pinning | — | `test_harness_run.py` |
 | 12 | Per-pane profile selection / secrets isolation | — | `test_per_pane_profile_selection.py` |

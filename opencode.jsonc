@@ -83,23 +83,34 @@
     // one server instance can only carry one token/identity.
     // #109: native binary transport (same pinned build as GITHUB, installed by
     // install.sh). #107 toolset restriction preserved on the binary transport.
-    // #526 (MADR-0022 addendum 2026-12-13): the `issues` toolset is added so
-    // @code-reviewer can read the linked issue's Acceptance Criteria
-    // independently before scope assessment — 33 → 43 tools on the pinned
-    // v2.2.0 inventory (10 `issues` tools: 6 read-only + 4 write-capable:
-    // issue_write, add_issue_comment, sub_issue_write, update_issue_comment).
-    // Those four are denied at the tool level in agents/code-reviewer.md AFTER
-    // the namespace allow (last-match-wins); no `--read-only` (it would strip
-    // the mandatory PR review tools) and no `--features`. The exact toolset
-    // set, the deny set/order and both flag bans are machine-pinned by gate 9
-    // (check_coach_exclusivity.py); any pin bump, feature flag or upstream
-    // toolset-composition change requires re-enumerating the WHOLE
-    // reviewer-exposed write surface before approval.
+    // #526/#528 (MADR-0022 addenda 2026-12-13 / 2026-12-17): the `issues`
+    // toolset lets @code-reviewer read the linked issue's Acceptance Criteria
+    // independently before scope assessment — 43 tools on the pinned v2.2.0
+    // inventory (26 read + 2 formal review-write + 15 non-review write). PO
+    // Option 1 (#528) reduces the reviewer write surface to exactly the two
+    // formal review-write tools (pull_request_review_write,
+    // add_comment_to_pending_review): the same 15 ordered names are denied in
+    // agents/code-reviewer.md AFTER the namespace allow (last-match-wins) AND
+    // excluded here by exactly one --exclude-tools argument (two independent
+    // layers, one gate-9 SSOT constant; advertised 43 -> 28). No --read-only
+    // (it would strip the mandatory PR review tools), no --features, no
+    // --lockdown-mode; toolsets stay context,repos,pull_requests,issues. The
+    // tool-name-only inventory fixture is version-bound to the install pin,
+    // the toolset set and the gate deny/exclude set; gate 9 pins all of it
+    // (check_coach_exclusivity.py). CI has no pinned binary, so drift control
+    // is fail-closed by fixture/process, not live enumeration. Evidence is
+    // v2.2.0-only (no binary measured beyond the pin). The upstream release
+    // 2.3.0 statements are release-note-derived, not probe-derived. Re-open
+    // triggers: any pin bump, --features (especially pull_request_artifacts),
+    // any flag change, toolset add/remove or upstream composition change; a
+    // future pin bump must also re-verify GITHUB_SECURITY --read-only and that
+    // server's inventory in the same PR.
     "GITHUB_CODE_REVIEWER": {
       "type": "local",
       "command": [
         "{env:HOME}/.local/bin/github-mcp-server",
-        "stdio", "--toolsets=context,repos,pull_requests,issues"
+        "stdio", "--toolsets=context,repos,pull_requests,issues",
+        "--exclude-tools=issue_write,add_issue_comment,sub_issue_write,update_issue_comment,merge_pull_request,create_pull_request,update_pull_request,update_pull_request_branch,add_reply_to_pull_request_comment,push_files,create_or_update_file,delete_file,create_branch,create_repository,fork_repository"
       ],
       "environment": {
         "GITHUB_PERSONAL_ACCESS_TOKEN": "{env:GITHUB_TOKEN_CODE_REVIEWER}"

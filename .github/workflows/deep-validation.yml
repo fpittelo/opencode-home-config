@@ -245,6 +245,7 @@ jobs:
             harness/config-validation/test_check_bash_permission_tiers.py
             harness/config-validation/test_check_agent_frontmatter.py
             harness/config-validation/test_github_identity_probe.py
+            harness/config-validation/test_reviewer_tool_surface_probe.py
             harness/config-validation/test_check_external_prerequisites.py
             harness/config-validation/test_check_gitleaks_allowlist.py
             harness/config-validation/test_check_pin_freshness_workflow.py
