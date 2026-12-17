@@ -449,6 +449,15 @@ class DriftIssueMechanics(FixtureTestCase):
         self.assertIn("releases/latest", REAL_WORKFLOW)
         self.assertIn(checker.UPSTREAM_REPO, REAL_WORKFLOW)
 
+    def test_locate_sort_uses_path_expression(self) -> None:
+        # Pre-fix workflow already has the bare sort_by(number), so this
+        # replace is a no-op and the red run fails in assert_finding (no
+        # locate finding), not in the fixture setup.
+        workflow = REAL_WORKFLOW.replace("sort_by(.number)", "sort_by(number)")
+        self.assert_finding(
+            checker.check_repo(build_repo(workflow=workflow)), "sort_by(.number)"
+        )
+
 
 class NoPersistedState(FixtureTestCase):
     """C2 — install.sh is the single pin; no cache, no second literal."""
