@@ -17,8 +17,10 @@ name: DoD Closeout Signal
 #      a bounded window (statuses: read, R5-C1); a not-yet-published status
 #      renders `pending`, never a failure (AC5, MADR-0028);
 #   4. formal APPROVE by login devfpittelo AND id 327061373 (identity parity
-#      with harness/probes/verify-github-identities.py, #423) and distinct
-#      from the PR author (AC6);
+#      with harness/probes/verify-github-identities.py, #423), distinct from
+#      the PR author (AC6), and covering the FINAL PR head
+#      (review.commit_id == pr.head.sha, #548) — never the squash/trunk SHA,
+#      which differs from the head by design;
 #   5. issue<->PR traceability from GitHub's native closing-issue linkage
 #      only — zero or >1 candidates render unknown, no regex over the PR
 #      body or commit message (AC7).
