@@ -22,6 +22,8 @@ permission:
   # tightening taken instead is the root tail's `podman system service*` /
   # `podman machine*` deny (C1/C2).
   GITHUB_*: allow
+  # #573 (MADR-0035): GITHUB_OAUTH is @architect-only.
+  GITHUB_OAUTH_*: deny
   GITHUB_CODE_REVIEWER_*: deny
   # MADR-0022 (#401): the GITHUB_ACTIONS MCP server is retired — CI triage is
   # re-homed on the pinned gh CLI. @devops holds the write carve-out (workflow

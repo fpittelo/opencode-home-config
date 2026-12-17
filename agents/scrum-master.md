@@ -23,6 +23,8 @@ permission:
     "*.pem*": deny
     "*.key*": deny
   GITHUB_*: allow
+  # #573 (MADR-0035): GITHUB_OAUTH is @architect-only.
+  GITHUB_OAUTH_*: deny
   GITHUB_CODE_REVIEWER_*: deny
   # MADR-0022 (#401): the GITHUB_ACTIONS MCP namespace is retired (CI triage
   # re-homed on the pinned gh CLI). Zero access to the security-alert

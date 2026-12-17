@@ -31,6 +31,8 @@ permission:
     # `ls *` allows above would otherwise override the root deny tail.
     "*/.config/opencode*": deny
   GITHUB_*: deny
+  # #573 (MADR-0035): GITHUB_OAUTH is @architect-only.
+  GITHUB_OAUTH_*: deny
   GITHUB_CODE_REVIEWER_*: allow
   # #526/#528 (MADR-0022 addenda 2026-12-13 / 2026-12-17): the reviewer
   # `issues` toolset is read-for-ACs only and the whole non-review write

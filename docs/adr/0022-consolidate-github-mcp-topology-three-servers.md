@@ -125,3 +125,7 @@ Dated annotation to the retained decision (no alteration of the accepted text ab
 
 **Named re-open triggers:** any `github-mcp-server` pin bump, any `--features` (especially `pull_request_artifacts`), any flag change, any toolset add/remove, or any upstream toolset-composition change. A future bump PR must carry both (1) reviewer whole-surface re-enumeration with updated fixture/deny/exclude/gate constant and probe evidence, and (2) `GITHUB_SECURITY --read-only` verification plus that server's own toolset re-enumeration in the same PR. No version bump is included in #563; the pin remains v2.2.0.
 
+## Addendum (2026-12-17) — fourth GitHub server `GITHUB_OAUTH` (MADR-0035)
+
+The topology decision above is **not reversed**: `GITHUB`, `GITHUB_CODE_REVIEWER` and `GITHUB_SECURITY` remain untouched. **MADR-0035** (#573) adds a fourth, separate evaluation server `GITHUB_OAUTH` on the same pinned binary using OAuth login (no token configured, in-memory token, `--oauth-scopes=repo,read:org`, empty `GITHUB_PERSONAL_ACCESS_TOKEN` override), scoped to `@architect` only. The replacement of `GITHUB` is a separate later decision. See MADR-0035 for the decision, residuals and gate pins; the topology is three production servers plus one evaluation server.
+

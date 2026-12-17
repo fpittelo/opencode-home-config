@@ -12,6 +12,8 @@ permission:
   # root block is the single source of truth (MADR-0004 five-file mirroring
   # superseded by root inheritance per #340; enforced by Gate 16).
   GITHUB_*: allow
+  # #573 (MADR-0035): GITHUB_OAUTH is @architect-only.
+  GITHUB_OAUTH_*: deny
   GITHUB_CODE_REVIEWER_*: deny
   # MADR-0022 (#401): the GITHUB_ACTIONS MCP server is retired — CI triage is
   # re-homed on the pinned gh CLI. @developer keeps a read-only posture

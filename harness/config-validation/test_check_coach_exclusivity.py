@@ -22,8 +22,11 @@ designated whitelist agents:
                     name and the tool namespace, case-sensitive on Linux)
   GITHUB_CODE_REVIEWER_* key GITHUB_CODE_REVIEWER_*, allow only
                     code-reviewer.md (#365, MADR-0008 — audit finding D2)
+  GITHUB_OAUTH_*    key GITHUB_OAUTH_*, allow only architect.md (#573,
+                    MADR-0035 — OAuth evaluation server; rule order after
+                    GITHUB_*, exact argv and empty-override environment pinned)
 
-Cases are parametrized over all six namespaces (subTest) against a combined
+Cases are parametrized over all governed namespaces (subTest) against a combined
 multi-namespace fixture, so a namespace must be enforced on its own merits —
 a checker that silently ignores a namespace fails the negative cases. The
 GITHUB_ACTIONS namespace retired with MADR-0022 (#401): its CI-triage posture
@@ -112,7 +115,42 @@ NAMESPACE_CASES = {
         ("GITHUB_CODE_REVIEWER_*",),
         ("code-reviewer.md",),
     ),
+    # #573 (MADR-0035): OAuth evaluation server — @architect-only.
+    "GITHUB_OAUTH": (
+        ("GITHUB_OAUTH_*",),
+        ("architect.md",),
+    ),
 }
+
+# #573: the five agent files whose GITHUB_* rule is an allow (the other two
+# deny GITHUB_*). In these five, GITHUB_OAUTH_* must follow GITHUB_*
+# (last-match-wins).
+GITHUB_ALLOW_AGENTS = frozenset(
+    {"architect", "cyber-security", "developer", "devops", "scrum-master"}
+)
+
+# #573 (MADR-0035): exact GITHUB_OAUTH argv and empty-override environment
+# (C1/C2). The scope set is the AC3 proposal, pinned until the operator
+# decision changes it deliberately in the fixture and this constant.
+GITHUB_OAUTH_COMMAND = (
+    "{env:HOME}/.local/bin/github-mcp-server",
+    "stdio",
+    "--oauth-scopes=repo,read:org",
+)
+GITHUB_OAUTH_ENVIRONMENT = {"GITHUB_PERSONAL_ACCESS_TOKEN": ""}
+GITHUB_OAUTH_FORBIDDEN_FLAGS = (
+    "--oauth-client-id",
+    "--oauth-client-secret",
+    "--oauth-callback-port",
+    "--read-only",
+    "--toolsets",
+    "--features",
+    "--log-file",
+    "--enable-command-logging",
+)
+GITHUB_SERVERS_FIXTURE_REL = (
+    Path("harness") / "config-validation" / "github-mcp-servers.json"
+)
 
 # Namespace -> agent file -> required tool-level permission keys beyond the
 # namespace wildcard (governed partial-allow posture, #252/MADR-0011 C3,
@@ -228,7 +266,11 @@ def valid_permission() -> dict[str, str]:
 
 def valid_agent_rules(name: str) -> dict[str, str]:
     """Per-agent posture: allow iff whitelist agent, plus partial-allow keys."""
-    rules: dict[str, str] = {}
+    # #573: the GITHUB_* rule comes first so GITHUB_OAUTH_* follows it in the
+    # five allow files (last-match-wins order).
+    rules: dict[str, str] = {
+        "GITHUB_*": "allow" if name in GITHUB_ALLOW_AGENTS else "deny"
+    }
     for keys, allow_agents in NAMESPACE_CASES.values():
         value = "allow" if f"{name}.md" in allow_agents else "deny"
         for key in keys:
@@ -255,8 +297,20 @@ GITHUB_SECURITY_COMMAND = (
 
 
 def valid_mcp() -> dict[str, object]:
-    """Canonical MCP topology: COACH_MAIN, GITHUB_SECURITY, reviewer, OpenRouter."""
+    """Canonical MCP topology: COACH_MAIN, GITHUB, GITHUB_SECURITY, reviewer,
+    GITHUB_OAUTH, OpenRouter."""
     return {
+        "GITHUB": {
+            "type": "local",
+            "command": [
+                "{env:HOME}/.local/bin/github-mcp-server",
+                "stdio",
+            ],
+            "environment": {
+                "GITHUB_PERSONAL_ACCESS_TOKEN": "{env:GITHUB_PERSONAL_ACCESS_TOKEN}"
+            },
+            "enabled": True,
+        },
         "COACH_MAIN": {
             "type": "local",
             "command": [
@@ -284,6 +338,14 @@ def valid_mcp() -> dict[str, object]:
             "environment": {
                 "GITHUB_PERSONAL_ACCESS_TOKEN": "{env:GITHUB_TOKEN_CODE_REVIEWER}"
             },
+            "enabled": True,
+        },
+        # #573 (MADR-0035): OAuth login on the pinned binary; in-memory
+        # token only, empty override keeps the inherited PAT from taking over.
+        "GITHUB_OAUTH": {
+            "type": "local",
+            "command": list(GITHUB_OAUTH_COMMAND),
+            "environment": dict(GITHUB_OAUTH_ENVIRONMENT),
             "enabled": True,
         },
         # #510: the key IS the /mcps display name and the tool namespace.
@@ -320,6 +382,25 @@ def valid_reviewer_fixture() -> dict[str, object]:
     }
 
 
+def valid_github_servers_fixture() -> dict[str, object]:
+    """Canonical command+environment fixture (#573 AC1/AC2)."""
+    mcp = valid_mcp()
+    servers: dict[str, object] = {}
+    for name in (
+        "GITHUB",
+        "GITHUB_CODE_REVIEWER",
+        "GITHUB_SECURITY",
+        "GITHUB_OAUTH",
+    ):
+        server = mcp[name]
+        assert isinstance(server, dict)
+        servers[name] = {
+            "command": list(server["command"]),  # type: ignore[arg-type]
+            "environment": dict(server["environment"]),  # type: ignore[arg-type]
+        }
+    return {"servers": servers}
+
+
 def build_repo(
     permission: dict[str, str],
     agent_rules: dict[str, dict[str, str]],
@@ -328,6 +409,8 @@ def build_repo(
     reviewer_fixture: dict[str, object] | None = None,
     reviewer_fixture_text: str | None = None,
     install_text: str | None = None,
+    servers_fixture: dict[str, object] | None = None,
+    servers_fixture_text: str | None = None,
 ) -> Path:
     """Materialize a throwaway repo (opencode.jsonc + agents/ + fixture) and return it."""
     root = Path(tempfile.mkdtemp())
@@ -359,6 +442,18 @@ def build_repo(
         )
         inventory_path.write_text(
             json.dumps(fixture, indent=2) + "\n", encoding="utf-8"
+        )
+    servers_path = root / GITHUB_SERVERS_FIXTURE_REL
+    if servers_fixture_text is not None:
+        servers_path.write_text(servers_fixture_text, encoding="utf-8")
+    else:
+        servers = (
+            valid_github_servers_fixture()
+            if servers_fixture is None
+            else servers_fixture
+        )
+        servers_path.write_text(
+            json.dumps(servers, indent=2) + "\n", encoding="utf-8"
         )
     (root / "install.sh").write_text(
         'GITHUB_MCP_VERSION="2.2.0"\n'
@@ -1155,6 +1250,242 @@ class ReviewerInventoryFixtureTests(GateTestCase):
         (root / REVIEWER_INVENTORY_REL).unlink()
         proc = run_checker(root)
         self.assert_gate_fails(proc, "reviewer-tool-inventory.json")
+
+
+class GitHubOAuthServerPinTests(GateTestCase):
+    """#573 (MADR-0035): GITHUB_OAUTH argv, environment, order and fixture pins.
+
+    AC1/AC2/AC4 and @cyber-security C1/C2/C6: exact argv (no other flag),
+    exact one-key empty-override environment, agent rule order after
+    GITHUB_*, and a command+environment fixture pinning all four GitHub
+    servers.
+    """
+
+    def run_with_oauth(self, server: object) -> subprocess.CompletedProcess[str]:
+        mcp = valid_mcp()
+        if server is None:
+            del mcp["GITHUB_OAUTH"]
+        else:
+            mcp["GITHUB_OAUTH"] = server
+        return run_checker(build_repo(valid_permission(), {}, mcp=mcp))
+
+    def oauth_with(
+        self,
+        command: list[str],
+        environment: object = None,
+        enabled: bool = True,
+        server_type: str = "local",
+    ) -> dict[str, object]:
+        server: dict[str, object] = {
+            "type": server_type,
+            "command": command,
+            "enabled": enabled,
+        }
+        if environment is not None:
+            server["environment"] = environment
+        else:
+            server["environment"] = dict(GITHUB_OAUTH_ENVIRONMENT)
+        return server
+
+    def test_valid_github_oauth_config_passes(self) -> None:
+        proc = run_checker(build_repo(valid_permission(), {}))
+        self.assertEqual(
+            proc.returncode,
+            0,
+            f"expected exit 0, got {proc.returncode}:\n{proc.stdout}{proc.stderr}",
+        )
+
+    def test_missing_or_disabled_or_non_local_server_fails(self) -> None:
+        for mutation in ("removed", "disabled", "non-local"):
+            with self.subTest(mutation=mutation):
+                mcp = valid_mcp()
+                if mutation == "removed":
+                    del mcp["GITHUB_OAUTH"]
+                else:
+                    server = mcp["GITHUB_OAUTH"]
+                    assert isinstance(server, dict)
+                    if mutation == "disabled":
+                        server["enabled"] = False
+                    else:
+                        server["type"] = "remote"
+                proc = run_checker(build_repo(valid_permission(), {}, mcp=mcp))
+                self.assert_gate_fails(proc, "GITHUB_OAUTH")
+
+    def test_exact_argv_and_scope_set_pinned(self) -> None:
+        for label, command in (
+            (
+                "missing-scopes",
+                [
+                    "{env:HOME}/.local/bin/github-mcp-server",
+                    "stdio",
+                ],
+            ),
+            (
+                "wrong-scopes",
+                [
+                    "{env:HOME}/.local/bin/github-mcp-server",
+                    "stdio",
+                    "--oauth-scopes=repo",
+                ],
+            ),
+            (
+                "extra-scope",
+                [
+                    "{env:HOME}/.local/bin/github-mcp-server",
+                    "stdio",
+                    "--oauth-scopes=repo,read:org,admin:org",
+                ],
+            ),
+            (
+                "separate-scopes-arg",
+                [
+                    "{env:HOME}/.local/bin/github-mcp-server",
+                    "stdio",
+                    "--oauth-scopes",
+                    "repo,read:org",
+                ],
+            ),
+            (
+                "wrong-transport",
+                [
+                    "{env:HOME}/.local/bin/github-mcp-server",
+                    "http",
+                    "--oauth-scopes=repo,read:org",
+                ],
+            ),
+            (
+                "wrong-binary",
+                [
+                    "{env:HOME}/.local/bin/other-mcp-server",
+                    "stdio",
+                    "--oauth-scopes=repo,read:org",
+                ],
+            ),
+        ):
+            with self.subTest(mutation=label):
+                proc = self.run_with_oauth(self.oauth_with(list(command)))
+                self.assert_gate_fails(proc, "GITHUB_OAUTH")
+
+    def test_each_forbidden_flag_fails(self) -> None:
+        for flag in GITHUB_OAUTH_FORBIDDEN_FLAGS:
+            with self.subTest(flag=flag):
+                command = list(GITHUB_OAUTH_COMMAND) + [f"{flag}=x"]
+                proc = self.run_with_oauth(self.oauth_with(command))
+                self.assert_gate_fails(proc, "GITHUB_OAUTH", flag)
+
+    def test_environment_negative_fixtures_fail(self) -> None:
+        for label, environment in (
+            ("omitted-key", {}),
+            ("non-empty-value", {"GITHUB_PERSONAL_ACCESS_TOKEN": "secret"}),
+            (
+                "extra-key",
+                {
+                    "GITHUB_PERSONAL_ACCESS_TOKEN": "",
+                    "GITHUB_TOKEN_CODE_REVIEWER": "{env:GITHUB_TOKEN_CODE_REVIEWER}",
+                },
+            ),
+            ("missing-environment", None),
+            (
+                "non-string-value",
+                {"GITHUB_PERSONAL_ACCESS_TOKEN": 0},
+            ),
+        ):
+            with self.subTest(mutation=label):
+                server = self.oauth_with(list(GITHUB_OAUTH_COMMAND))
+                if environment is None:
+                    del server["environment"]
+                else:
+                    server["environment"] = environment
+                proc = self.run_with_oauth(server)
+                self.assert_gate_fails(proc, "GITHUB_OAUTH", "environment")
+
+    def test_rule_order_after_github_wildcard_in_allow_files(self) -> None:
+        for agent in ("architect", "developer", "cyber-security", "devops"):
+            with self.subTest(agent=agent):
+                rules = valid_agent_rules(agent)
+                value = rules.pop("GITHUB_OAUTH_*")
+                reordered: dict[str, str] = {"GITHUB_OAUTH_*": value}
+                reordered.update(rules)
+                proc = run_checker(
+                    build_repo(valid_permission(), {agent: reordered})
+                )
+                self.assert_gate_fails(
+                    proc, f"{agent}.md", "GITHUB_OAUTH_*", "after"
+                )
+
+    def test_missing_explicit_deny_in_deny_agents_fails(self) -> None:
+        for agent in ("coach", "code-reviewer"):
+            with self.subTest(agent=agent):
+                rules = valid_agent_rules(agent)
+                del rules["GITHUB_OAUTH_*"]
+                proc = run_checker(
+                    build_repo(valid_permission(), {agent: rules})
+                )
+                self.assert_gate_fails(proc, f"{agent}.md", "GITHUB_OAUTH_*")
+
+    def test_root_wildcard_cannot_rewiden_oauth_namespace(self) -> None:
+        permission = valid_permission()
+        permission["GITHUB_*"] = "allow"
+        proc = run_checker(build_repo(permission, {}))
+        self.assert_gate_fails(proc, "GITHUB_*")
+
+    # --- AC1/AC2: command + environment fixture for all four servers ------
+
+    def test_existing_server_command_or_environment_mutation_fails_fixture(
+        self,
+    ) -> None:
+        mutations = (
+            "GITHUB",
+            "GITHUB_CODE_REVIEWER",
+            "GITHUB_SECURITY",
+        )
+        for name in mutations:
+            with self.subTest(server=name, field="command"):
+                mcp = valid_mcp()
+                server = mcp[name]
+                assert isinstance(server, dict)
+                command = list(server["command"])  # type: ignore[arg-type]
+                command = [*command, "--lockdown-mode"]
+                server["command"] = command
+                proc = run_checker(build_repo(valid_permission(), {}, mcp=mcp))
+                self.assert_gate_fails(proc, name, "command")
+            with self.subTest(server=name, field="environment"):
+                mcp = valid_mcp()
+                server = mcp[name]
+                assert isinstance(server, dict)
+                environment = dict(server["environment"])  # type: ignore[arg-type]
+                environment["EXTRA_TOKEN"] = "x"
+                server["environment"] = environment
+                proc = run_checker(build_repo(valid_permission(), {}, mcp=mcp))
+                self.assert_gate_fails(proc, name, "environment")
+
+    def test_fixture_missing_invalid_or_mismatched_fails_closed(self) -> None:
+        root = build_repo(valid_permission(), {})
+        (root / GITHUB_SERVERS_FIXTURE_REL).unlink()
+        self.assert_gate_fails(run_checker(root), "github-mcp-servers.json")
+        proc = run_checker(
+            build_repo(valid_permission(), {}, servers_fixture_text="{ not json }")
+        )
+        self.assert_gate_fails(proc, "github-mcp-servers.json")
+        fixture = valid_github_servers_fixture()
+        servers = fixture["servers"]
+        assert isinstance(servers, dict)
+        servers.pop("GITHUB_OAUTH")
+        proc = run_checker(
+            build_repo(valid_permission(), {}, servers_fixture=fixture)
+        )
+        self.assert_gate_fails(proc, "github-mcp-servers.json", "GITHUB_OAUTH")
+        fixture = valid_github_servers_fixture()
+        servers = fixture["servers"]
+        assert isinstance(servers, dict)
+        oauth = servers["GITHUB_OAUTH"]
+        assert isinstance(oauth, dict)
+        oauth["environment"] = {"GITHUB_PERSONAL_ACCESS_TOKEN": ""}
+        oauth["command"] = list(GITHUB_OAUTH_COMMAND) + ["--read-only"]
+        proc = run_checker(
+            build_repo(valid_permission(), {}, servers_fixture=fixture)
+        )
+        self.assert_gate_fails(proc, "GITHUB_OAUTH", "command")
 
 
 class CoachDoctrineSsotTest(unittest.TestCase):

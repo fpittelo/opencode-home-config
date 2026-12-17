@@ -63,7 +63,7 @@ GUARD_CLASSES = frozenset(
 INVENTORY: tuple[Mapping[str, str], ...] = (
     {
         "tool": "github-mcp-server",
-        "invoked_where": "opencode.jsonc mcp.GITHUB* command[0] (3 servers)",
+        "invoked_where": "opencode.jsonc mcp.GITHUB* command[0] (4 servers)",
         "guard": GUARD_PROVISIONED,
     },
     {
