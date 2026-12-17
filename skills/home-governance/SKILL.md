@@ -303,7 +303,7 @@ jobs:
       - name: Install Dependencies
         run: pip install -r requirements.txt pytest pytest-cov
       - name: Run Pytest (Fail on Warnings)
-        run: pytest -W error --cov=. --cov-report=term-missing
+        run: pytest -W error --cov=. --cov-report=term-missing --cov-fail-under=80
 
   security-scan:
     name: Vulnerability & Secret Scan
