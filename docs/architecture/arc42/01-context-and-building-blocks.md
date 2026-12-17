@@ -62,6 +62,7 @@ C4Context
     System_Ext(openrouter, "OpenRouter", "Default LLM provider — model routing & MCP catalog")
     System_Ext(epfl_ai, "EPFL AI (RCP)", "Optional on-prem shared multi-tenant LLM inference — four models")
     System_Ext(intervals, "Intervals.icu", "Athletic training analytics (Coach MCP)")
+    System_Ext(google, "Google Workspace", "Gmail, Calendar, Drive — the PO's own account, read-only")
     System_Ext(gitlab, "EPFL GitLab", "Professional work-config counterpart (isolation boundary)")
 
     Rel(fpittelo, homeprofile, "Owns, configures, approves releases")
@@ -69,11 +70,12 @@ C4Context
     Rel(homeprofile, openrouter, "Default LLM inference & model catalog via", "HTTPS / MCP")
     Rel(homeprofile, epfl_ai, "Deliberately selected HOME inference via", "OpenAI-compatible HTTPS")
     Rel(homeprofile, intervals, "Training data via", "Coach MCP (HTTPS)")
+    Rel(homeprofile, google, "Explicitly requested Gmail/Calendar/Drive reads via", "Google Workspace MCP (loopback OAuth, HTTPS)")
     Rel(devfpittelo, github, "Formal PR reviews via", "GITHUB_CODE_REVIEWER MCP")
     Rel(gitlab, homeprofile, "Deep-merge shield separates work config from", "Config isolation")
 ```
 
-**Narrative:** the profile is operated by @fpittelo. Agents act on GitHub (delivery backbone) and OpenRouter (default LLM routing) under scoped permissions. MADR-0034 adds four deliberately selected EPFL RCP models; under the PO's explicit risk acceptance, any HOME content included in such a request may be sent to EPFL infrastructure, while WORK/professional content remains excluded. The Coach MCP connects to Intervals.icu for the athletic domain. The EPFL GitLab relationship remains an *isolation* relationship: the work profile must never read or merge HOME data. WORK already defines `epfl-ai` independently, so provider overlap through the global base is intentional rather than exclusive HOME visibility.
+**Narrative:** the profile is operated by @fpittelo. Agents act on GitHub (delivery backbone) and OpenRouter (default LLM routing) under scoped permissions. MADR-0034 adds four deliberately selected EPFL RCP models; under the PO's explicit risk acceptance, any HOME content included in such a request may be sent to EPFL infrastructure, while WORK/professional content remains excluded. The Coach MCP connects to Intervals.icu for the athletic domain. MADR-0035 (#539) adds a **read-only** Google Workspace path: only `@architect` may retrieve explicitly requested Gmail/Calendar/Drive content from the PO's own account, and that content becomes part of the local architect transcript processed through OpenRouter — an explicit, disclosed trust boundary rather than a confidentiality claim. The EPFL GitLab relationship remains an *isolation* relationship: the work profile must never read or merge HOME data. WORK already defines `epfl-ai` independently, so provider overlap through the global base is intentional rather than exclusive HOME visibility.
 
 ### 3.2 Technical Context
 
@@ -81,6 +83,7 @@ C4Context
 | :--- | :--- | :--- |
 | GitHub MCP servers (`GITHUB`, `GITHUB_CODE_REVIEWER`, `GITHUB_SECURITY`) | stdio → native binary (pinned v2.2.0, SHA256-verified by `install.sh`) | Personal-access-token authenticated; SoD split per #68; security-alert triage per MADR-0011 — currently dormant (no alert sources enabled). CI triage re-homed on the pinned `gh` CLI; Projects v2 board retired — MADR-0022 (#400/#401). |
 | Coach MCP server (`COACH_MAIN`) | stdio → container (rootless Podman — MADR-0024 D1; `podman run -i --rm --pull=missing`, #417) | Intervals.icu coaching access on the `coach:latest` promotion tag (single server — the dev/qa toggle retired, #500). |
+| Google Workspace MCP (`GOOGLE_WORKSPACE`, MADR-0035 #539) | stdio → container (rootless Podman, exact tag+digest `2.10.2@sha256:e245aad8…`; read-only rootfs, keep-id, dropped caps; one loopback publication `127.0.0.1:8765`) | **Read-only** Gmail/Calendar/Drive for `@architect` only: seven read tools, six read-only scopes, one account, client JSON mounted read-only (client ID interpolated only — never the secret). Google content is **untrusted data** and never leaves the architect turn; provider-side processing under standard OpenRouter terms is disclosed in §1.1 and `03` §3. |
 | Playwright browser MCP (`BROWSER`, MADR-0009 #207) | stdio → npx `@playwright/mcp` (pinned 0.0.83; pin-time registry audit by `install.sh` — npx re-resolves per session) | Ephemeral-profile browser automation for user-journey verification against coach-web dev/qa lanes; loopback-origin allowlist; @developer/@devops only. |
 | OpenRouter MCP (`OPENROUTER`) | remote streamable-HTTP | OAuth handled by OpenCode on first use; no stored token. |
 | LLM inference | HTTPS (OpenRouter API; optional OpenAI-compatible EPFL RCP API) | Defaults and every agent assignment remain `openrouter/<model>`; four `epfl-ai/<model>` entries require deliberate selection and `EPFL_AI_API_KEY` (MADR-0034). |
@@ -119,6 +122,7 @@ C4Container
     System_Ext(openrouter_api, "OpenRouter", "Default LLM inference & MCP")
     System_Ext(epfl_ai_api, "EPFL AI (RCP)", "Optional four-model OpenAI-compatible inference")
     System_Ext(intervals, "Intervals.icu", "Training analytics")
+    System_Ext(google_api, "Google Workspace", "Gmail / Calendar / Drive — PO account, read-only")
 
     Container_Boundary(home_profile, "HOME OpenCode Profile (installed to ~/.config/opencode)") {
         Container(opencode_jsonc, "opencode.jsonc", "JSONC", "Provider scoping, default agent + mode gating, MCP server registry, env interpolation")
@@ -135,6 +139,7 @@ C4Container
         Container(mcp_security, "GITHUB_SECURITY MCP", "Native binary process", "Code/secret/dependency alerts, read-only (MADR-0011)")
         Container(mcp_coach, "COACH_MAIN MCP", "Rootless Podman container (MADR-0024)", "Intervals.icu coaching on coach:latest")
         Container(mcp_browser, "BROWSER MCP", "npx @playwright/mcp (pinned, stdio)", "Ephemeral-profile browser automation, loopback-origin allowlist (MADR-0009)")
+        Container(mcp_google, "GOOGLE_WORKSPACE MCP", "Rootless Podman container (tag+digest pinned)", "Read-only Gmail/Calendar/Drive for @architect — 7 read tools, untrusted content (MADR-0035)")
         Container(mcp_openrouter, "openrouter MCP", "Remote streamable-HTTP", "Model catalog & docs lookup, OAuth")
     }
 
@@ -146,12 +151,14 @@ C4Container
     Rel(agents, mcp_security, "Alert triage via (cyber-security read-only)", "GITHUB_SECURITY_*")
     Rel(agents, mcp_coach, "Coaching via (coach only)", "COACH_MAIN_* tools")
     Rel(agents, mcp_browser, "Journey verification via (developer/devops only)", "BROWSER_* tools")
+    Rel(agents, mcp_google, "Explicitly requested Google reads via (architect only)", "GOOGLE_WORKSPACE_* tools")
     Rel(agents, mcp_openrouter, "Model catalog via", "openrouter_* tools")
     Rel(agents, openrouter_api, "Default LLM inference via", "HTTPS")
     Rel(agents, epfl_ai_api, "Deliberately selected HOME inference via", "OpenAI-compatible HTTPS")
     Rel(mcp_github, github, "Operates", "REST API")
     Rel(mcp_reviewer, github, "Reviews as @devfpittelo", "REST")
     Rel(mcp_coach, intervals, "Reads/writes training data", "HTTPS")
+    Rel(mcp_google, google_api, "Read-only Gmail/Calendar/Drive (scope-bounded)", "Google APIs over HTTPS")
     Rel(mcp_openrouter, openrouter_api, "Serves catalog", "MCP over HTTPS")
     Rel(installer, agents, "Symlinks profile files")
     Rel(installer, herdr_runtime, "Installs pinned binary (SHA256-verified)")
@@ -169,6 +176,7 @@ C4Container
 | `install.sh` | Path-independent installation (symlinks from `SCRIPT_DIR`) into `~/.config/opencode`; provisions `profiles.sh` with the `oc-home()` wrapper and migrates secrets to profile-scoped files (MADR-0010); installs the pinned `github-mcp-server` and Herdr binaries (SHA256-verified, idempotent) | Bash (per-pane wrapper subshells `oc-home` / `oc-work`, MADR-0010) |
 | `.github/workflows/ci.yml` | Zero-warning gate: JSONC validation, agent/skill presence inventory, diff-scoped Gitleaks scan per PR (pinned gitleaks-action v3.0.0); full-history scan runs in the scheduled `deep-validation.yml` (MADR-0003) | GitHub Actions |
 | MCP servers | Platform integration with credential isolation; SoD via separate server + machine account | MCP stdio (native binary / rootless Podman / npx) / streamable-HTTP (remote) |
+| `GOOGLE_WORKSPACE` MCP (MADR-0035, #539) | Read-only Gmail/Calendar/Drive for `@architect` only: pinned public image (tag+digest), on-demand stdio container, seven read tools, six read-only scopes, one account; untrusted-content boundary (no propagation) | MCP stdio over `podman run -i`; Google APIs over HTTPS; loopback OAuth callback `127.0.0.1:8765`; credential mounts (`/run/secrets/google-oauth-client.json` ro, `/app/store_creds` rw) |
 | Herdr runtime (MADR-0005) | Hosts OpenCode TUI panes as real PTYs; reports agent lifecycle (working/blocked/idle); sessions survive detach (`ctrl+b q` → `herdr`) and server restarts | `herdr` CLI (client/server), Unix socket `~/.config/herdr/herdr.sock`, integration plugins in `~/.config/opencode/` (untracked, Herdr-owned) |
 
 **Permission model invariants (enforced since #68, extended by #108, #150):**
@@ -182,6 +190,7 @@ C4Container
 - `@developer` and `@devops` only: `BROWSER_*: allow` — Playwright browser MCP (ephemeral profile, loopback-origin allowlist) for coach-web dev/qa user-journey verification; all other agents `BROWSER_*: deny` (explicit per-agent backstop).
 - Global default-deny baseline (MADR-0011): `opencode.jsonc` denies `GITHUB_SECURITY_*` at the root `permission` level. The `GITHUB_ACTIONS` MCP namespace retired with its server (MADR-0022, #401) — CI triage is re-homed on the pinned `gh` CLI under the bash `permission.bash` deny tail (destructive/bypass set + retired write equivalent root-denied; @devops-only write carve-out; @developer read-only list/view/watch).
 - `GITHUB_SECURITY_*`: `@cyber-security` only, with `--read-only` flag enforced at process startup and raw secret redaction rules; all other agents deny.
+- Global default-deny baseline (#539, MADR-0035): `opencode.jsonc` denies `GOOGLE_WORKSPACE_*` at the root `permission` level. `agents/architect.md` is the **sole** allow (explicitly requested read-only Gmail/Calendar/Drive retrieval); every other agent denies it explicitly, so raw Google content cannot enter a second agent's turn (behavioural propagation rules in `agents/architect.md`; machine enforcement stops at the allowlist + read-only scopes/tool filtering + permission rules). The server contract (pinned image, one launch payload, hardening, mounts, environment allow/deny, credential denies) is pinned by `harness/config-validation/check_google_workspace_contract.py` (gate 20).
 - **`GITHUB_ACTIONS_*` and `GITHUB_PROJECTS_*` retired (MADR-0022, #400/#401):** both MCP servers are removed. CI triage is re-homed on the pinned `gh` CLI under the bash tiers gate (Gate 16); the Projects v2 planning namespace, its server, and its `project`-scope PAT are removed. The execution SSOT remains the `status::*` labels + sprint markers (MADR-0013) — no Projects v2 surface exists in the config.
 - The namespace-exclusivity invariant (COACH_* @coach-only #150, single `COACH_MAIN` server and `coach:latest` image pinned by the same gate as of #500; BROWSER_* @developer/@devops-only #207; GITHUB_SECURITY_* MADR-0011) is machine-enforced by `harness/config-validation/check_coach_exclusivity.py` (gate 9 of `harness/run-config-gate.sh`, invoked by `ci.yml` as the delegated config gate).
 
