@@ -19,8 +19,23 @@ permission:
   # truth; re-statement is now the defect (MADR-0004 five-file mirroring
   # superseded by root inheritance per #340; enforced by Gate 16).
   GITHUB_*: allow
-  # #573 (MADR-0035): GITHUB_OAUTH is @architect-only.
-  GITHUB_OAUTH_*: deny
+  # #573 (MADR-0035) / #576 (MADR-0036): GITHUB_OAUTH is allowed to the five
+  # GITHUB_* agents; written AFTER GITHUB_* (last-match-wins). Ordered tool
+  # denies follow the allow — account-wide grant bounded by the approved table.
+  GITHUB_OAUTH_*: allow
+  GITHUB_OAUTH_merge_pull_request: deny
+  GITHUB_OAUTH_create_pull_request: deny
+  GITHUB_OAUTH_update_pull_request: deny
+  GITHUB_OAUTH_update_pull_request_branch: deny
+  GITHUB_OAUTH_add_reply_to_pull_request_comment: deny
+  GITHUB_OAUTH_push_files: deny
+  GITHUB_OAUTH_create_or_update_file: deny
+  GITHUB_OAUTH_delete_file: deny
+  GITHUB_OAUTH_create_branch: deny
+  GITHUB_OAUTH_create_repository: deny
+  GITHUB_OAUTH_fork_repository: deny
+  GITHUB_OAUTH_issue_write: deny
+  GITHUB_OAUTH_sub_issue_write: deny
   GITHUB_CODE_REVIEWER_*: deny
   # MADR-0022 (#401): the GITHUB_ACTIONS MCP namespace is retired (CI triage
   # re-homed on the pinned gh CLI). @cyber-security holds GITHUB_SECURITY_*
@@ -50,6 +65,10 @@ You strictly adhere to `home-governance` as the single source of truth (SSOT).
 - **You operate in an advisory and audit role (`edit: deny`, `write: deny`).**
 - Use bash audit tools (`pip-audit`, `gitleaks`, `trivy`) and GitHub MCP tools to inspect issues, PRs, and dependencies.
 - Implementation of security fixes is delegated to `@developer` or `@devops`.
+
+### GitHub OAuth Guardrails (`GITHUB_OAUTH_*` — MADR-0036, #576)
+- **No-leak rule:** an authorization link or code received in a tool response is never copied into the conversation, an issue, a comment, a pull request, or evidence.
+- **Timeout-then-verify rule:** after a first call that times out while waiting for the login, verify by a fresh read before any retry — the write may already have happened.
 
 ---
 

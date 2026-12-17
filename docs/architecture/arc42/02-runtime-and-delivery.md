@@ -51,38 +51,38 @@ sequenceDiagram
 2. The arc42 update travels **in the same feature branch and PR** as the change.
 3. @code-reviewer verifies documentation parity alongside the code/config change.
 
-### 1.4 Scenario: GITHUB_OAUTH OAuth login (MADR-0035, #573)
+### 1.4 Scenario: GITHUB_OAUTH OAuth login (MADR-0035, #573; five-agent access MADR-0036, #576)
 
-**Trigger:** `@architect` calls a `GITHUB_OAUTH_*` tool in an OpenCode session where `GITHUB_PERSONAL_ACCESS_TOKEN` is exported (the normal HOME setup).
+**Trigger:** any of the five OAuth-enabled agents (`architect`, `cyber-security`, `developer`, `devops`, `scrum-master`) calls a `GITHUB_OAUTH_*` tool in an OpenCode session where `GITHUB_PERSONAL_ACCESS_TOKEN` is exported (the normal HOME setup).
 
 ```mermaid
 sequenceDiagram
-    participant A as @architect (OpenCode)
+    participant A as OAuth-enabled agent (OpenCode)
     participant M as github-mcp-server (stdio, GITHUB_OAUTH)
     participant B as Browser
     participant G as GitHub
 
     A->>M: first GITHUB_OAUTH_* tool call (no token in server env)
     M->>M: empty override GITHUB_PERSONAL_ACCESS_TOKEN="" activates OAuth path
-    M->>M: start loopback callback listener 127.0.0.1:<random port> (5-min timeout)
+    M->>M: start loopback callback listener 127.0.0.1:<random port> (5-min binary timeout)
     M->>B: auto-open authorization URL (fallback: OpenCode URL elicitation, last resort tool response)
     B->>G: consent page — @fpittelo grants scopes and organization (kvasir-inc)
     G->>B: redirect to loopback callback with code (state validated)
     B->>M: callback code
     M->>G: PKCE S256 token exchange (embedded public client, no secret flag)
     G-->>M: access token (+ refresh token when issued) kept in memory only
-    M-->>A: tool call succeeds (blocked call had waited up to 5 min)
+    M-->>A: tool call succeeds (blocked call had waited up to 5 min; OpenCode client timeout is 1 min)
 ```
 
-**Postconditions:** the call succeeds under the signed-in `@fpittelo` identity (including organization repositories granted on the consent page); no token file is written to `~/.config/opencode` or `~/.local/share/opencode`; the token lives in the server process memory until that process exits. Every OpenCode restart spawns a new process and therefore requires a fresh login; before login, calls fail with an authentication message and work continues through `GITHUB`.
+**Postconditions:** the call succeeds under the signed-in `@fpittelo` identity (including organization repositories granted on the consent page); no token file is written to `~/.config/opencode` or `~/.local/share/opencode`; the token lives in the server process memory until that process exits. Every OpenCode restart spawns a new process and therefore requires a fresh login; before login, calls fail with an authentication message and work continues through `GITHUB`. **Timeout handling:** the binary waits up to five minutes for the login while the OpenCode client timeout stays one minute (PO decision D6) — the call can fail at the client timeout while the login is still pending server-side. After a first call that times out waiting for login, the agent verifies with a fresh read before any retry, because the write may already have happened (rule in all five OAuth-enabled specs and the scrum-board skill).
 
-**Trust boundary and residuals:** the callback listener binds loopback on a random port for at most the 5-minute auth timeout; `state` is random and validated, and PKCE binds the code to the process verifier. The client secret embedded in the official binary is public — PKCE is the binding control. The authorization link or code received in a tool response is never copied into the conversation, an issue, a comment, a pull request, or evidence (`agents/architect.md`). Because `GITHUB_OAUTH` needs no secret to obtain personal access, it is also reachable from WORK panes through the shared HOME base layer (accepted residual; no WORK-side override in #573). Removing the empty `GITHUB_PERSONAL_ACCESS_TOKEN` override silently reverts the server to the inherited static PAT; gate 9 is the fail-closed control that pins argv, environment, rule order and the four-server fixture.
+**Trust boundary and residuals:** the callback listener binds loopback on a random port for at most the 5-minute auth timeout; `state` is random and validated, and PKCE binds the code to the process verifier. The client secret embedded in the official binary is public — PKCE is the binding control. The authorization link or code received in a tool response is never copied into the conversation, an issue, a comment, a pull request, or evidence (rule in all five OAuth-enabled specs). Because `GITHUB_OAUTH` needs no secret to obtain personal access, it is also reachable from WORK panes through the shared HOME base layer — widened from 1 to 5 agents, accepted residual (PO D2), no WORK-side override; the WORK-profile removal is a separate follow-up issue to be opened. Removing the empty `GITHUB_PERSONAL_ACCESS_TOKEN` override silently reverts the server to the inherited static PAT; gate 9 is the fail-closed control that pins argv, environment, rule order, the shared tool deny table, resolution and the four-server fixture.
 
 ## 2. Deployment View
 
 | Node | Hosts | Infrastructure |
 | :--- | :--- | :--- |
-| Local workstation (VIDAR, Linux) | OpenCode runtime, agent/skill profile (`~/.config/opencode/`), profile-scoped secrets files (`.secrets-home.env` / `.secrets-work.env`, mode 600, MADR-0010), `github-mcp-server` native binary (`~/.local/bin/`, pinned v2.2.0, checksum-verified by `install.sh`) — also spawns `GITHUB_OAUTH` (OAuth login, in-memory token, no token file, MADR-0035) | Bare metal |
+| Local workstation (VIDAR, Linux) | OpenCode runtime, agent/skill profile (`~/.config/opencode/`), profile-scoped secrets files (`.secrets-home.env` / `.secrets-work.env`, mode 600, MADR-0010), `github-mcp-server` native binary (`~/.local/bin/`, pinned v2.2.0, checksum-verified by `install.sh`) — also spawns `GITHUB_OAUTH` (OAuth login as `@fpittelo`, in-memory token, no token file, five-agent access with ordered tool denies, MADR-0035/0036) | Bare metal |
 | Podman runtime (local, rootless) — MADR-0024 D1 | MCP server containers: `COACH_MAIN` (single Coach server on `coach:latest`; the dev/qa toggle retired, #500); harness container fallback (`harness/run.sh`) | Rootless Podman (daemonless, no root-equivalent socket); runtime presence **verified** by `install.sh` (fail-closed — a `command -v` presence check; it does not assert rootless mode or subuid ranges), not provisioned; tokens injected via environment, the single Coach image pre-pulled at install time (`--policy=missing`) and pulled at run time with `--pull=missing` (MADR-0024 D2). **State after #417/#418:** `install.sh` requires and pre-pulls through `podman`, the `COACH_*` MCP command spawns `podman` (#417), and `harness/run.sh` resolves its container fallback from a single `CONTAINER_RUNTIME` token (default `podman`, env-overridable — #418), with the rootless-correct `--userns=keep-id` non-root bound in place of `--user 1000:1000`. CI workflows and `harness/docker/**` images stay Docker-based |
 | GitHub Actions runners (ubuntu-latest) | CI pipeline jobs (JSONC validation, Gitleaks via Docker) | GitHub-hosted |
 | OpenRouter SaaS | LLM inference + `OPENROUTER` remote MCP endpoint | Public HTTPS, OAuth |

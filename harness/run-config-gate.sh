@@ -86,12 +86,15 @@ python3 harness/docs-validation/check_mermaid.py --syntax . || fail "check_merma
 # the negative-fixture suite is Tier B (test_check_agent_frontmatter.py).
 python3 harness/config-validation/check_agent_frontmatter.py . || fail "check_agent_frontmatter.py failed"
 # gate 9 namespace-exclusivity permission invariant (#150 AC1-AC3, #207 AC3 /
-# MADR-0009, #252/MADR-0011, #365/MADR-0008, #573/MADR-0035): global
-# default-deny baselines in opencode.jsonc, explicit per-agent restatement in
-# agents/, and the sole allow whitelists (COACH_*, BROWSER_*,
+# MADR-0009, #252/MADR-0011, #365/MADR-0008, #573/MADR-0035, #576/MADR-0036):
+# global default-deny baselines in opencode.jsonc, explicit per-agent
+# restatement in agents/, and the sole allow whitelists (COACH_*, BROWSER_*,
 # GITHUB_SECURITY_*, OPENROUTER_*, GITHUB_CODE_REVIEWER_*, GITHUB_OAUTH_*);
-# GITHUB_OAUTH_* is @architect-only with rule order after GITHUB_*, exact argv
-# and empty-override environment pinned, and the four GitHub servers'
+# GITHUB_OAUTH_* is allowed to the five GITHUB_* agents with ordered tool
+# denies bound to the pinned v2.2.0 inventory, governed rule order
+# (GITHUB_OAUTH_*, GITHUB_CODE_REVIEWER_*, GITHUB_SECURITY_*) after GITHUB_*,
+# last-match-wins resolution over the four GitHub namespaces, exact argv and
+# empty-override environment pinned, and the four GitHub servers'
 # command+environment fixture (github-mcp-servers.json). Direct checker run:
 # the negative-fixture suite is Tier B (test_check_coach_exclusivity.py).
 python3 harness/config-validation/check_coach_exclusivity.py . || fail "check_coach_exclusivity.py failed"

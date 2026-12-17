@@ -22,9 +22,13 @@ designated whitelist agents:
                     name and the tool namespace, case-sensitive on Linux)
   GITHUB_CODE_REVIEWER_* key GITHUB_CODE_REVIEWER_*, allow only
                     code-reviewer.md (#365, MADR-0008 — audit finding D2)
-  GITHUB_OAUTH_*    key GITHUB_OAUTH_*, allow only architect.md (#573,
-                    MADR-0035 — OAuth evaluation server; rule order after
-                    GITHUB_*, exact argv and empty-override environment pinned)
+  GITHUB_OAUTH_*    key GITHUB_OAUTH_*, allow architect.md, cyber-security.md,
+                    developer.md, devops.md, scrum-master.md (#573/MADR-0035,
+                    five-agent access #576/MADR-0036 — OAuth server; rule
+                    order after GITHUB_* for all three governed GitHub
+                    namespaces, ordered per-agent tool denies bound to the
+                    pinned v2.2.0 inventory, last-match-wins resolution,
+                    exact argv and empty-override environment pinned)
 
 Cases are parametrized over all governed namespaces (subTest) against a combined
 multi-namespace fixture, so a namespace must be enforced on its own merits —
@@ -115,19 +119,73 @@ NAMESPACE_CASES = {
         ("GITHUB_CODE_REVIEWER_*",),
         ("code-reviewer.md",),
     ),
-    # #573 (MADR-0035): OAuth evaluation server — @architect-only.
+    # #573 (MADR-0035) / #576 (MADR-0036): OAuth server — five-agent access.
     "GITHUB_OAUTH": (
         ("GITHUB_OAUTH_*",),
-        ("architect.md",),
+        (
+            "architect.md",
+            "cyber-security.md",
+            "developer.md",
+            "devops.md",
+            "scrum-master.md",
+        ),
     ),
 }
 
-# #573: the five agent files whose GITHUB_* rule is an allow (the other two
-# deny GITHUB_*). In these five, GITHUB_OAUTH_* must follow GITHUB_*
-# (last-match-wins).
+# #573 / #576: the five agent files whose GITHUB_* rule is an allow (the other
+# two deny GITHUB_*). In these five, GITHUB_OAUTH_* must follow GITHUB_*
+# (last-match-wins) and the order of the governed namespace rules matters.
 GITHUB_ALLOW_AGENTS = frozenset(
     {"architect", "cyber-security", "developer", "devops", "scrum-master"}
 )
+
+# #576 (MADR-0036): approved ordered GITHUB_OAUTH tool deny table (2 / 11 / 13).
+GITHUB_OAUTH_DENY_TOOLS = {
+    "architect": (
+        "create_repository",
+        "fork_repository",
+    ),
+    "developer": (
+        "create_repository",
+        "fork_repository",
+    ),
+    "devops": (
+        "create_repository",
+        "fork_repository",
+    ),
+    "scrum-master": (
+        "merge_pull_request",
+        "create_pull_request",
+        "update_pull_request",
+        "update_pull_request_branch",
+        "add_reply_to_pull_request_comment",
+        "push_files",
+        "create_or_update_file",
+        "delete_file",
+        "create_branch",
+        "create_repository",
+        "fork_repository",
+    ),
+    "cyber-security": (
+        "merge_pull_request",
+        "create_pull_request",
+        "update_pull_request",
+        "update_pull_request_branch",
+        "add_reply_to_pull_request_comment",
+        "push_files",
+        "create_or_update_file",
+        "delete_file",
+        "create_branch",
+        "create_repository",
+        "fork_repository",
+        "issue_write",
+        "sub_issue_write",
+    ),
+}
+GITHUB_OAUTH_DENY_KEYS = {
+    agent: tuple(f"GITHUB_OAUTH_{tool}" for tool in tools)
+    for agent, tools in GITHUB_OAUTH_DENY_TOOLS.items()
+}
 
 # #573 (MADR-0035): exact GITHUB_OAUTH argv and empty-override environment
 # (C1/C2). The scope set is the AC3 proposal, pinned until the operator
@@ -275,6 +333,10 @@ def valid_agent_rules(name: str) -> dict[str, str]:
         value = "allow" if f"{name}.md" in allow_agents else "deny"
         for key in keys:
             rules[key] = value
+    # #576: the OAuth tool-level denies follow the GITHUB_OAUTH_* allow in
+    # table order (last-match-wins).
+    for key in GITHUB_OAUTH_DENY_KEYS.get(name, ()):
+        rules[key] = "deny"
     for partials in PARTIAL_ALLOW_CASES.values():
         partial = partials.get(f"{name}.md")
         if partial:
@@ -1399,19 +1461,22 @@ class GitHubOAuthServerPinTests(GateTestCase):
                 proc = self.run_with_oauth(server)
                 self.assert_gate_fails(proc, "GITHUB_OAUTH", "environment")
 
-    def test_rule_order_after_github_wildcard_in_allow_files(self) -> None:
-        for agent in ("architect", "developer", "cyber-security", "devops"):
-            with self.subTest(agent=agent):
-                rules = valid_agent_rules(agent)
-                value = rules.pop("GITHUB_OAUTH_*")
-                reordered: dict[str, str] = {"GITHUB_OAUTH_*": value}
-                reordered.update(rules)
-                proc = run_checker(
-                    build_repo(valid_permission(), {agent: reordered})
-                )
-                self.assert_gate_fails(
-                    proc, f"{agent}.md", "GITHUB_OAUTH_*", "after"
-                )
+    def test_governed_rules_after_github_wildcard_in_every_agent(self) -> None:
+        for agent in AGENT_NAMES:
+            for key in (
+                "GITHUB_OAUTH_*",
+                "GITHUB_CODE_REVIEWER_*",
+                "GITHUB_SECURITY_*",
+            ):
+                with self.subTest(agent=agent, key=key):
+                    rules = valid_agent_rules(agent)
+                    value = rules.pop(key)
+                    reordered: dict[str, str] = {key: value}
+                    reordered.update(rules)
+                    proc = run_checker(
+                        build_repo(valid_permission(), {agent: reordered})
+                    )
+                    self.assert_gate_fails(proc, f"{agent}.md", key, "after")
 
     def test_missing_explicit_deny_in_deny_agents_fails(self) -> None:
         for agent in ("coach", "code-reviewer"):
@@ -1486,6 +1551,136 @@ class GitHubOAuthServerPinTests(GateTestCase):
             build_repo(valid_permission(), {}, servers_fixture=fixture)
         )
         self.assert_gate_fails(proc, "GITHUB_OAUTH", "command")
+
+
+class GitHubOAuthToolDenyTests(GateTestCase):
+    """#576 (MADR-0036): ordered per-agent GITHUB_OAUTH tool denies + resolution.
+
+    The approved deny table (2 / 11 / 13) is one gate-9 SSOT bound by name to
+    the pinned v2.2.0 inventory; every deny must be written after the
+    GITHUB_OAUTH_* allow (last-match-wins), and the gate resolves
+    representative tool IDs of all four GitHub namespaces per agent.
+    """
+
+    def rules_with_inserted_denies(
+        self, agent: str, denies: tuple[str, ...]
+    ) -> dict[str, str]:
+        rules = valid_agent_rules(agent)
+        for key in GITHUB_OAUTH_DENY_KEYS.get(agent, ()):
+            rules.pop(key, None)
+        rebuilt: dict[str, str] = {}
+        for key, value in rules.items():
+            rebuilt[key] = value
+            if key == "GITHUB_OAUTH_*":
+                for deny in denies:
+                    rebuilt[deny] = "deny"
+        return rebuilt
+
+    def test_deny_table_shape_is_2_11_13(self) -> None:
+        self.assertEqual(len(GITHUB_OAUTH_DENY_TOOLS["architect"]), 2)
+        self.assertEqual(len(GITHUB_OAUTH_DENY_TOOLS["developer"]), 2)
+        self.assertEqual(len(GITHUB_OAUTH_DENY_TOOLS["devops"]), 2)
+        self.assertEqual(len(GITHUB_OAUTH_DENY_TOOLS["scrum-master"]), 11)
+        self.assertEqual(len(GITHUB_OAUTH_DENY_TOOLS["cyber-security"]), 13)
+        self.assertEqual(
+            GITHUB_OAUTH_DENY_TOOLS["cyber-security"],
+            GITHUB_OAUTH_DENY_TOOLS["scrum-master"]
+            + ("issue_write", "sub_issue_write"),
+        )
+
+    def test_each_missing_deny_fails(self) -> None:
+        for agent, keys in GITHUB_OAUTH_DENY_KEYS.items():
+            for key in keys:
+                with self.subTest(agent=agent, key=key):
+                    denies = tuple(k for k in keys if k != key)
+                    proc = run_checker(
+                        build_repo(
+                            valid_permission(),
+                            {agent: self.rules_with_inserted_denies(agent, denies)},
+                        )
+                    )
+                    self.assert_gate_fails(proc, f"{agent}.md", key)
+
+    def test_wrong_deny_value_fails(self) -> None:
+        for agent, keys in GITHUB_OAUTH_DENY_KEYS.items():
+            for key in keys:
+                with self.subTest(agent=agent, key=key):
+                    rules = self.rules_with_inserted_denies(agent, keys)
+                    rules[key] = "allow"
+                    proc = run_checker(
+                        build_repo(valid_permission(), {agent: rules})
+                    )
+                    self.assert_gate_fails(proc, f"{agent}.md", key)
+
+    def test_reordered_denies_fail(self) -> None:
+        for agent, keys in GITHUB_OAUTH_DENY_KEYS.items():
+            with self.subTest(agent=agent):
+                swapped = (keys[1], keys[0], *keys[2:])
+                proc = run_checker(
+                    build_repo(
+                        valid_permission(),
+                        {agent: self.rules_with_inserted_denies(agent, swapped)},
+                    )
+                )
+                self.assert_gate_fails(proc, f"{agent}.md", "order")
+
+    def test_deny_before_namespace_allow_fails(self) -> None:
+        for agent, keys in GITHUB_OAUTH_DENY_KEYS.items():
+            with self.subTest(agent=agent):
+                rules = valid_agent_rules(agent)
+                for key in keys:
+                    rules.pop(key)
+                reordered: dict[str, str] = {}
+                for key, value in rules.items():
+                    if key == "GITHUB_OAUTH_*":
+                        for deny in keys:
+                            reordered[deny] = "deny"
+                    reordered[key] = value
+                proc = run_checker(
+                    build_repo(valid_permission(), {agent: reordered})
+                )
+                self.assert_gate_fails(proc, f"{agent}.md", keys[0], "after")
+
+    def test_deny_on_wrong_agent_fails(self) -> None:
+        cases = (
+            ("architect", "GITHUB_OAUTH_merge_pull_request"),
+            ("coach", "GITHUB_OAUTH_create_repository"),
+            ("developer", "GITHUB_OAUTH_issue_write"),
+        )
+        for agent, key in cases:
+            with self.subTest(agent=agent, key=key):
+                rules = valid_agent_rules(agent)
+                rules[key] = "deny"
+                proc = run_checker(build_repo(valid_permission(), {agent: rules}))
+                self.assert_gate_fails(proc, f"{agent}.md", key)
+
+    def test_unknown_oauth_tool_key_fails(self) -> None:
+        rules = valid_agent_rules("architect")
+        rules["GITHUB_OAUTH_issue_close"] = "deny"
+        proc = run_checker(build_repo(valid_permission(), {"architect": rules}))
+        self.assert_gate_fails(proc, "architect.md", "issue_close")
+
+    def test_typo_in_deny_tool_name_fails(self) -> None:
+        rules = valid_agent_rules("scrum-master")
+        typo = "GITHUB_OAUTH_merge_pull_requests"
+        rules[typo] = rules.pop("GITHUB_OAUTH_merge_pull_request")
+        proc = run_checker(build_repo(valid_permission(), {"scrum-master": rules}))
+        self.assert_gate_fails(
+            proc, "scrum-master.md", "GITHUB_OAUTH_merge_pull_request", typo
+        )
+
+    def test_deny_names_bound_to_pinned_inventory(self) -> None:
+        fixture = valid_reviewer_fixture()
+        for field in ("tools", "non_review_write_set", "exclude_tools"):
+            values = fixture[field]
+            assert isinstance(values, list)
+            fixture[field] = [v for v in values if v != "fork_repository"]
+        proc = run_checker(
+            build_repo(valid_permission(), {}, reviewer_fixture=fixture)
+        )
+        self.assert_gate_fails(
+            proc, "GITHUB_OAUTH", "fork_repository", "inventory"
+        )
 
 
 class CoachDoctrineSsotTest(unittest.TestCase):
