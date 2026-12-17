@@ -132,25 +132,207 @@ NAMESPACE_POLICIES = {
 # the Projects v2 namespace is no longer served by any MCP server.
 PARTIAL_ALLOW_POLICIES: dict[str, dict[str, dict[str, str]]] = {}
 
-# Required tool-level DENY postures (#526, MADR-0022 addendum 2026-12-13):
-# namespace -> agent file -> deny keys required verbatim, in this order, AFTER
-# the namespace allow (last-match-wins). The reviewer server gains the `issues`
-# toolset so @code-reviewer can read Acceptance Criteria independently, and the
-# pinned v2.2.0 `issues` toolset ships four write-capable tools
-# (issue_write / add_issue_comment / sub_issue_write / update_issue_comment) —
-# all four must be denied at the tool level because process-wide `--read-only`
-# would strip the mandatory PR review tools. Keys listed here are exempt from
-# pattern drift for the designated agent only; anywhere else they are drift.
+# Required tool-level DENY postures (#526/#528, MADR-0022 addenda 2026-12-13 /
+# 2026-12-17): one ordered non-review write-surface tuple is the gate-9 SSOT
+# driving the per-agent ordered permission denies AND the reviewer server's
+# --exclude-tools CSV, both bound to the committed v2.2.0 tool-name-only
+# inventory fixture. Keys listed here are exempt from pattern drift for the
+# designated agent only; anywhere else they are drift.
+GITHUB_CODE_REVIEWER_REVIEW_WRITE_TOOLS = frozenset(
+    {"pull_request_review_write", "add_comment_to_pending_review"}
+)
+GITHUB_CODE_REVIEWER_DENY_TOOLS: tuple[str, ...] = (
+    "issue_write",
+    "add_issue_comment",
+    "sub_issue_write",
+    "update_issue_comment",
+    "merge_pull_request",
+    "create_pull_request",
+    "update_pull_request",
+    "update_pull_request_branch",
+    "add_reply_to_pull_request_comment",
+    "push_files",
+    "create_or_update_file",
+    "delete_file",
+    "create_branch",
+    "create_repository",
+    "fork_repository",
+)
+GITHUB_CODE_REVIEWER_DENY_SET = frozenset(GITHUB_CODE_REVIEWER_DENY_TOOLS)
+GITHUB_CODE_REVIEWER_REVIEW_INVENTORY = "reviewer-tool-inventory.json"
 REQUIRED_DENY_POLICIES: dict[str, dict[str, tuple[str, ...]]] = {
     "GITHUB_CODE_REVIEWER": {
-        "code-reviewer.md": (
-            "GITHUB_CODE_REVIEWER_issue_write",
-            "GITHUB_CODE_REVIEWER_add_issue_comment",
-            "GITHUB_CODE_REVIEWER_sub_issue_write",
-            "GITHUB_CODE_REVIEWER_update_issue_comment",
+        "code-reviewer.md": tuple(
+            f"GITHUB_CODE_REVIEWER_{tool}"
+            for tool in GITHUB_CODE_REVIEWER_DENY_TOOLS
         ),
     },
 }
+
+
+def _fixture_string_list(
+    data: dict[str, object], key: str, rel: Path, failures: list[str]
+) -> list[str] | None:
+    """Validate a non-empty duplicate-free tool-name list in the fixture."""
+    value = data.get(key)
+    if (
+        not isinstance(value, list)
+        or not value
+        or not all(isinstance(item, str) and item for item in value)
+    ):
+        failures.append(
+            f"{rel}: fixture '{key}' must be a non-empty list of tool-name "
+            f"strings (#528)"
+        )
+        return None
+    if len(set(value)) != len(value):
+        failures.append(
+            f"{rel}: fixture '{key}' must not contain duplicate entries (#528)"
+        )
+        return None
+    return value
+
+
+def load_reviewer_inventory(
+    root: Path, failures: list[str]
+) -> dict[str, object] | None:
+    """Load and bind the committed reviewer tool-name inventory fixture (#528)."""
+    path = (
+        root
+        / "harness"
+        / "config-validation"
+        / GITHUB_CODE_REVIEWER_REVIEW_INVENTORY
+    )
+    rel = path.relative_to(root)
+    try:
+        raw = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as exc:
+        failures.append(
+            f"{rel}: unreadable or invalid reviewer inventory fixture ({exc})"
+        )
+        return None
+    if not isinstance(raw, dict):
+        failures.append(
+            f"{rel}: reviewer inventory fixture must be a JSON object (#528)"
+        )
+        return None
+    version = raw.get("mcp_version")
+    if not isinstance(version, str) or not re.fullmatch(r"\d+\.\d+\.\d+", version):
+        failures.append(
+            f"{rel}: fixture 'mcp_version' must be an X.Y.Z string (#528)"
+        )
+        version = None
+    toolsets = _fixture_string_list(raw, "toolsets", rel, failures)
+    tools = _fixture_string_list(raw, "tools", rel, failures)
+    review = _fixture_string_list(raw, "review_write_tools", rel, failures)
+    non_review = _fixture_string_list(raw, "non_review_write_set", rel, failures)
+    excludes = _fixture_string_list(raw, "exclude_tools", rel, failures)
+
+    install_path = root / "install.sh"
+    install_rel = install_path.relative_to(root)
+    try:
+        install_text = install_path.read_text(encoding="utf-8")
+    except OSError as exc:
+        failures.append(
+            f"{install_rel}: unreadable — cannot bind reviewer fixture "
+            f"mcp_version ({exc})"
+        )
+        install_text = None
+    if install_text is not None and version is not None:
+        pins = re.findall(
+            r'^GITHUB_MCP_VERSION="(\d+\.\d+\.\d+)"',
+            install_text,
+            re.MULTILINE,
+        )
+        if len(pins) != 1:
+            failures.append(
+                f"{install_rel}: must declare exactly one GITHUB_MCP_VERSION "
+                f"assignment (#528); found {pins}"
+            )
+        elif version != pins[0]:
+            failures.append(
+                f"{rel}: fixture mcp_version '{version}' must match install.sh "
+                f"GITHUB_MCP_VERSION '{pins[0]}' (#528)"
+            )
+    if toolsets is not None and (
+        len(toolsets) != len(GITHUB_CODE_REVIEWER_TOOLSETS)
+        or set(toolsets) != GITHUB_CODE_REVIEWER_TOOLSETS
+    ):
+        failures.append(
+            f"{rel}: fixture toolsets must match the configured reviewer "
+            f"toolset set {sorted(GITHUB_CODE_REVIEWER_TOOLSETS)} (#528); "
+            f"found {sorted(toolsets)}"
+        )
+    if excludes is not None and sorted(excludes) != sorted(
+        GITHUB_CODE_REVIEWER_DENY_TOOLS
+    ):
+        failures.append(
+            f"{rel}: fixture exclude_tools must be set-equal to the gate-9 "
+            f"deny set {sorted(GITHUB_CODE_REVIEWER_DENY_TOOLS)} (#528); "
+            f"found {sorted(excludes)}"
+        )
+    if review is not None and set(review) != GITHUB_CODE_REVIEWER_REVIEW_WRITE_TOOLS:
+        failures.append(
+            f"{rel}: fixture review_write_tools must equal the review-write "
+            f"allow set {sorted(GITHUB_CODE_REVIEWER_REVIEW_WRITE_TOOLS)} (#528); "
+            f"found {sorted(review)}"
+        )
+    if non_review is not None:
+        missing = sorted(set(non_review) - GITHUB_CODE_REVIEWER_DENY_SET)
+        if missing:
+            failures.append(
+                f"{rel}: gate deny set does not cover fixture "
+                f"non_review_write_set — missing {', '.join(missing)} "
+                f"(#528 fail-closed coverage)"
+            )
+    if tools is not None:
+        if excludes is not None:
+            missing_excluded = sorted(set(excludes) - set(tools))
+            if missing_excluded:
+                failures.append(
+                    f"{rel}: fixture exclude_tools names not in fixture tools "
+                    f"{missing_excluded} would be silently ignored upstream (#528)"
+                )
+        if review is not None:
+            missing_review = sorted(set(review) - set(tools))
+            if missing_review:
+                failures.append(
+                    f"{rel}: fixture review_write_tools missing from fixture "
+                    f"tools {missing_review} (#528)"
+                )
+        if non_review is not None:
+            missing_writes = sorted(set(non_review) - set(tools))
+            if missing_writes:
+                failures.append(
+                    f"{rel}: fixture non_review_write_set missing from fixture "
+                    f"tools {missing_writes} (#528)"
+                )
+        if excludes is not None:
+            effective = set(tools) - set(excludes)
+            still_write = sorted(set(non_review or ()) & effective)
+            if still_write:
+                failures.append(
+                    f"{rel}: fixture excludes leave non-review write tool(s) "
+                    f"effective {still_write} — a typo'd/unknown exclude is "
+                    f"silently ignored upstream (#528 fail-closed effect)"
+                )
+            if review is not None:
+                lost_review = sorted(set(review) - effective)
+                if lost_review:
+                    failures.append(
+                        f"{rel}: fixture excludes strip formal review-write "
+                        f"tool(s) {lost_review} (#528)"
+                    )
+    if (
+        version is None
+        or toolsets is None
+        or tools is None
+        or review is None
+        or non_review is None
+        or excludes is None
+    ):
+        return None
+    return raw
 
 
 def namespace_key_re(prefix: str) -> re.Pattern[str]:
@@ -216,8 +398,10 @@ def check_global_baseline(root: Path, failures: list[str]) -> None:
     # #252/MADR-0011 C8: the GITHUB_SECURITY flag/toolset pin (2026-12-08
     # audit — the accepted ADR's flag-validation clause had no machine check).
     check_github_security_server(mcp, rel, failures)
-    # #526: the reviewer server reads issues and denies every issue write.
-    check_github_code_reviewer_server(mcp, rel, failures)
+    # #526/#528: the reviewer server reads issues and denies/excludes every
+    # non-review write tool, bound to the committed inventory fixture.
+    inventory = load_reviewer_inventory(root, failures)
+    check_github_code_reviewer_server(mcp, rel, failures, inventory)
     # #510: the OpenRouter server key is the /mcps display name AND the tool
     # namespace — a lowercase revert silently stops matching the deny baseline.
     if "OPENROUTER" not in mcp:
@@ -292,12 +476,15 @@ def check_github_security_server(mcp: dict, rel: Path, failures: list[str]) -> N
         )
 
 
-# #526 / MADR-0022 addendum (2026-12-13): the reviewer server reads issues
-# through the `issues` toolset, so its command flags are part of the invariant.
-# Set equality (not string equality) keeps the CSV order free; the exact-set
-# pin rejects any broadened or dropped toolset. `--read-only` is banned here
-# (it would remove the mandatory PR review tools) and so is `--features` (an
-# upstream feature flag can add tools outside the pinned enumeration).
+# #526/#528 / MADR-0022 addenda (2026-12-13 / 2026-12-17): the reviewer server
+# reads issues through the `issues` toolset, so its command flags are part of
+# the invariant. Set equality (not string equality) keeps the CSV order free;
+# the exact-set pin rejects any broadened or dropped toolset. `--read-only` is
+# banned here (it would remove the mandatory PR review tools), `--features` is
+# banned (feature flags can add tools outside the pinned enumeration), and
+# `--lockdown-mode` is banned (no tools removed in v2.2.0; content filter, not
+# an authorization boundary). Exactly one `--exclude-tools=<15-name CSV>`
+# mirrors the ordered permission deny set from the single gate-9 SSOT tuple.
 GITHUB_CODE_REVIEWER_BINARY = "github-mcp-server"
 GITHUB_CODE_REVIEWER_TOOLSETS = frozenset(
     {"context", "repos", "pull_requests", "issues"}
@@ -305,9 +492,12 @@ GITHUB_CODE_REVIEWER_TOOLSETS = frozenset(
 
 
 def check_github_code_reviewer_server(
-    mcp: dict, rel: Path, failures: list[str]
+    mcp: dict,
+    rel: Path,
+    failures: list[str],
+    inventory: dict[str, object] | None = None,
 ) -> None:
-    """Pin the GITHUB_CODE_REVIEWER command flags (#526)."""
+    """Pin the GITHUB_CODE_REVIEWER command flags (#526/#528)."""
     server = mcp.get("GITHUB_CODE_REVIEWER")
     if not isinstance(server, dict):
         failures.append(
@@ -345,20 +535,79 @@ def check_github_code_reviewer_server(
             failures.append(
                 f"{rel}: mcp 'GITHUB_CODE_REVIEWER' --toolsets must be exactly "
                 f"{','.join(sorted(GITHUB_CODE_REVIEWER_TOOLSETS))} (set "
-                f"equality; no extra, dropped or duplicate entry, #526); "
+                f"equality; no extra, dropped or duplicate entry, #526/#528); "
                 f"found {toolsets[0]!r}"
             )
+    exclude_args = [
+        arg
+        for arg in args
+        if arg == "--exclude-tools" or arg.startswith("--exclude-tools=")
+    ]
+    if len(exclude_args) != 1:
+        failures.append(
+            f"{rel}: mcp 'GITHUB_CODE_REVIEWER' must carry exactly one "
+            f"'--exclude-tools=<csv>' argument (#528); found {exclude_args!r}"
+        )
+    elif not exclude_args[0].startswith("--exclude-tools="):
+        failures.append(
+            f"{rel}: mcp 'GITHUB_CODE_REVIEWER' --exclude-tools must use "
+            f"'--exclude-tools=<csv>' (#528); found {exclude_args[0]!r}"
+        )
+    else:
+        exclude_arg = exclude_args[0]
+        entries = exclude_arg.split("=", 1)[1].split(",")
+        if sorted(entries) != sorted(GITHUB_CODE_REVIEWER_DENY_TOOLS):
+            failures.append(
+                f"{rel}: mcp 'GITHUB_CODE_REVIEWER' --exclude-tools must be "
+                f"set-equal to the 15-name gate-9 deny set "
+                f"{','.join(GITHUB_CODE_REVIEWER_DENY_TOOLS)} (#528 single "
+                f"SSOT); found {exclude_arg!r}"
+            )
+        excluded_review = sorted(
+            GITHUB_CODE_REVIEWER_REVIEW_WRITE_TOOLS & set(entries)
+        )
+        if excluded_review:
+            failures.append(
+                f"{rel}: mcp 'GITHUB_CODE_REVIEWER' --exclude-tools must NOT "
+                f"exclude the formal review-write tool(s) "
+                f"{', '.join(excluded_review)} (#528); found {exclude_arg!r}"
+            )
+        if inventory is not None:
+            fixture_tools = inventory.get("tools")
+            non_review = inventory.get("non_review_write_set")
+            if isinstance(fixture_tools, list) and isinstance(non_review, list):
+                effective_advertised = set(fixture_tools) - set(entries)
+                still_write = sorted(set(non_review) & effective_advertised)
+                if still_write:
+                    failures.append(
+                        f"{rel}: mcp 'GITHUB_CODE_REVIEWER' --exclude-tools "
+                        f"leaves non-review write tool(s) effective/advertised "
+                        f"{', '.join(still_write)} — a typo'd or unknown "
+                        f"exclude is silently ignored upstream (#528 "
+                        f"fail-closed effect); found {exclude_arg!r}"
+                    )
     if any(arg == "--read-only" or arg.startswith("--read-only=") for arg in args):
         failures.append(
             f"{rel}: mcp 'GITHUB_CODE_REVIEWER' must NOT carry '--read-only' "
             f"(process-wide read-only strips the mandatory PR review tools; "
-            f"deny the four issue-write tools instead, #526); found {command!r}"
+            f"deny/exclude the 15 non-review write tools instead, #526/#528); "
+            f"found {command!r}"
         )
     if any(arg == "--features" or arg.startswith("--features=") for arg in args):
         failures.append(
             f"{rel}: mcp 'GITHUB_CODE_REVIEWER' must NOT carry '--features' "
             f"(feature flags can add tools outside the pinned write-surface "
-            f"enumeration, #526); found {command!r}"
+            f"enumeration, #526/#528); found {command!r}"
+        )
+    if any(
+        arg == "--lockdown-mode" or arg.startswith("--lockdown-mode=")
+        for arg in args
+    ):
+        failures.append(
+            f"{rel}: mcp 'GITHUB_CODE_REVIEWER' must NOT carry "
+            f"'--lockdown-mode' (no tools removed in the v2.2.0 measurement; "
+            f"content filter, not an authorization boundary, #528); found "
+            f"{command!r}"
         )
 
 
@@ -409,28 +658,28 @@ def check_required_denies(
         if key not in positions:
             failures.append(
                 f"{rel}: missing required tool-level deny '{key}' "
-                f"(the reviewer `issues` toolset ships write-capable tools; "
-                f"deny each one explicitly, #526)"
+                f"(every non-review write tool of the reviewer surface must "
+                f"be denied explicitly, #526/#528)"
             )
             continue
         index, value = positions[key]
         if value != "deny":
             failures.append(
-                f"{rel}: '{key}' must be 'deny' (#526 — every issue-write tool "
-                f"of the reviewer `issues` toolset is denied); found '{value}'"
+                f"{rel}: '{key}' must be 'deny' (#526/#528 — every non-review "
+                f"write tool of the reviewer surface is denied); found '{value}'"
             )
             continue
         if allow_pos is None or index < allow_pos:
             failures.append(
                 f"{rel}: '{key}' must appear after '{allow_key}: allow' "
-                f"(fail-closed order, last-match-wins; #526)"
+                f"(fail-closed order, last-match-wins; #526/#528)"
             )
             continue
         if index < previous:
             failures.append(
-                f"{rel}: required deny order violated at '{key}' — the four "
-                f"issue-write denies must appear in the order "
-                f"{', '.join(required)} (#526)"
+                f"{rel}: required deny order violated at '{key}' — the "
+                f"{len(required)} non-review write denies must appear in the "
+                f"order {', '.join(required)} (#526/#528)"
             )
             continue
         previous = index
@@ -539,10 +788,10 @@ def main(argv: list[str]) -> int:
         f"GITHUB_SECURITY_* is @cyber-security-only (#252, MADR-0011, server "
         f"flags/toolsets pinned per C8), "
         f"OPENROUTER_* is @architect/@coach-only and GITHUB_CODE_REVIEWER_* "
-        f"is @code-reviewer-only (#365, MADR-0008; issues-read posture with the "
-        f"four issue-write denies and flags pinned per #526); the "
-        f"GITHUB_ACTIONS and GITHUB_PROJECTS namespaces retired with their "
-        f"servers (MADR-0022, #401 / #400)"
+        f"is @code-reviewer-only (#365, MADR-0008; formal-review-only surface "
+        f"with the 15 ordered deny/exclude tools, bound v2.2.0 fixture and "
+        f"flags pinned per #526/#528); the GITHUB_ACTIONS and GITHUB_PROJECTS "
+        f"namespaces retired with their servers (MADR-0022, #401 / #400)"
     )
     return 0
 

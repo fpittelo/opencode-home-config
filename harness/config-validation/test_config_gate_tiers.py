@@ -69,6 +69,7 @@ TIER_B_SUITES = (
     "test_check_bash_permission_tiers.py",
     "test_check_agent_frontmatter.py",
     "test_github_identity_probe.py",
+    "test_reviewer_tool_surface_probe.py",
     "test_check_external_prerequisites.py",
     "test_check_gitleaks_allowlist.py",
     "test_check_pin_freshness_workflow.py",

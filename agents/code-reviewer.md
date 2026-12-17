@@ -32,16 +32,35 @@ permission:
     "*/.config/opencode*": deny
   GITHUB_*: deny
   GITHUB_CODE_REVIEWER_*: allow
-  # #526 (MADR-0022 addendum 2026-12-13): the reviewer `issues` toolset is
-  # read-for-ACs only. All four write-capable tools of the pinned v2.2.0
-  # `issues` toolset are denied AFTER the namespace allow above (last-match-wins
-  # — a deny placed before the allow would be overridden). Order is pinned by
-  # gate 9. No `--read-only` on the server: it would strip the mandatory PR
-  # review tools this role exists for.
+  # #526/#528 (MADR-0022 addenda 2026-12-13 / 2026-12-17): the reviewer
+  # `issues` toolset is read-for-ACs only and the whole non-review write
+  # surface of the pinned v2.2.0 four-toolset reviewer server (15 tools) is
+  # denied AFTER the namespace allow above (last-match-wins — a deny placed
+  # before the allow would be overridden). Exactly these 15 names, in this
+  # order, are the gate-9 SSOT that also drives the reviewer command's single
+  # `--exclude-tools=<same 15>` process layer in opencode.jsonc (two
+  # independent layers). Both formal review-write tools remain allowed. The
+  # evidence is v2.2.0-only (upstream v2.3.0 release statements are
+  # release-note-derived, no binary measured); any pin bump, feature flag
+  # (especially pull_request_artifacts), flag change, toolset add/remove or
+  # upstream composition change is a re-enumeration reopen trigger. No
+  # `--read-only` on the server: it would strip the mandatory PR review tools
+  # this role exists for.
   GITHUB_CODE_REVIEWER_issue_write: deny
   GITHUB_CODE_REVIEWER_add_issue_comment: deny
   GITHUB_CODE_REVIEWER_sub_issue_write: deny
   GITHUB_CODE_REVIEWER_update_issue_comment: deny
+  GITHUB_CODE_REVIEWER_merge_pull_request: deny
+  GITHUB_CODE_REVIEWER_create_pull_request: deny
+  GITHUB_CODE_REVIEWER_update_pull_request: deny
+  GITHUB_CODE_REVIEWER_update_pull_request_branch: deny
+  GITHUB_CODE_REVIEWER_add_reply_to_pull_request_comment: deny
+  GITHUB_CODE_REVIEWER_push_files: deny
+  GITHUB_CODE_REVIEWER_create_or_update_file: deny
+  GITHUB_CODE_REVIEWER_delete_file: deny
+  GITHUB_CODE_REVIEWER_create_branch: deny
+  GITHUB_CODE_REVIEWER_create_repository: deny
+  GITHUB_CODE_REVIEWER_fork_repository: deny
   # MADR-0022 (#401): the GITHUB_ACTIONS MCP namespace is retired (CI triage
   # re-homed on the pinned gh CLI). Zero access to the security-alert
   # namespace (explicit deny backstops the global default-deny baseline,
