@@ -137,6 +137,27 @@
       },
       "enabled": true
     },
+    // #573 (MADR-0035): OAuth evaluation server alongside the three untouched
+    // token-based servers. No token is configured: the official release binary
+    // carries the registered OAuth application, the first tool call opens the
+    // login and the token stays in memory only. The empty
+    // GITHUB_PERSONAL_ACCESS_TOKEN override is normative — OpenCode adds this
+    // block to the inherited host environment, where the exported PAT would
+    // otherwise make the server skip OAuth entirely. Removing the override
+    // falls back silently to the static token; gate 9 pins the exact argv and
+    // this one-key environment block as the fail-closed control (AC2/AC4).
+    "GITHUB_OAUTH": {
+      "type": "local",
+      "command": [
+        "{env:HOME}/.local/bin/github-mcp-server",
+        "stdio",
+        "--oauth-scopes=repo,read:org"
+      ],
+      "environment": {
+        "GITHUB_PERSONAL_ACCESS_TOKEN": ""
+      },
+      "enabled": true
+    },
     // #500: single Coach MCP topology — COACH_MAIN is the only COACH server
     // and is enabled on the `coach:latest` promotion tag. The #83/#107
     // dev→qa→main environment-toggle pattern is retired (decision record in
@@ -268,6 +289,11 @@
     // OPENROUTER_<tool> and permission globs are case-sensitive on Linux.
     "OPENROUTER_*": "deny",
     "GITHUB_CODE_REVIEWER_*": "deny",
+    // #573 (MADR-0035): global default-deny baseline for the GITHUB_OAUTH
+    // namespace — only @architect re-allows it in its spec (rule written after
+    // GITHUB_*: allow, last-match-wins); the other six agents restate the deny
+    // explicitly (defense in depth, #150 pattern).
+    "GITHUB_OAUTH_*": "deny",
     // #372 (audit finding C4, MADR-0008): root read/edit baselines. Same
     // inheritance argument as #340's bash dedup: agents inherit the root
     // read/edit rules, so the ~/.config denylist belongs here once instead of

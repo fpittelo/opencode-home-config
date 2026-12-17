@@ -19,6 +19,8 @@ permission:
   # truth; re-statement is now the defect (MADR-0004 five-file mirroring
   # superseded by root inheritance per #340; enforced by Gate 16).
   GITHUB_*: allow
+  # #573 (MADR-0035): GITHUB_OAUTH is @architect-only.
+  GITHUB_OAUTH_*: deny
   GITHUB_CODE_REVIEWER_*: deny
   # MADR-0022 (#401): the GITHUB_ACTIONS MCP namespace is retired (CI triage
   # re-homed on the pinned gh CLI). @cyber-security holds GITHUB_SECURITY_*

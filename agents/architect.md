@@ -12,6 +12,10 @@ permission:
   # root block is the single source of truth (MADR-0004 five-file mirroring
   # superseded by root inheritance per #340; enforced by Gate 16).
   GITHUB_*: allow
+  # #573 (MADR-0035): OAuth evaluation server — @architect-only. Written
+  # AFTER the GITHUB_* allow (last-match-wins): a deny/allow placed before it
+  # resolves to the GITHUB_* value.
+  GITHUB_OAUTH_*: allow
   GITHUB_CODE_REVIEWER_*: deny
   # MADR-0022 (#401): the GITHUB_ACTIONS MCP namespace is retired (CI triage
   # re-homed on the pinned gh CLI). Zero access to the security-alert
@@ -126,6 +130,7 @@ For all HOME projects, focus strictly on **engineering security best practices**
 - **STRIDE Threat Modeling:** Apply threat modeling during backlog refinement for all new MCP tools and API integrations.
 - **Security Impact Routing (MADR-0008, #194):** designs with security impact (new MCP tools, API integrations, permission changes, auth flows) MUST be reviewed by `@cyber-security` against `arc42/03-cross-cutting-and-security.md` §1 (cross-cutting security) & §3 (risks & technical debt) BEFORE spec finalization; MADRs & specs handed to `@code-reviewer` as the review baseline.
 - **KIS & YAGNI (#180):** `kis-yagni` skill — **mandatory on every task** (see table above); policy SSOT: `home-governance` §9 (minimal diff satisfying the ACs; over-delivery is a defect).
+- **OAuth Authorization Link/Code Rule (#573, MADR-0035 C3):** an authorization link or code received in a tool response (e.g. from `GITHUB_OAUTH`) is never copied into the conversation, an issue, a comment, a pull request, or evidence.
 
 ---
 

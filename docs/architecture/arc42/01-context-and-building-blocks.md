@@ -133,6 +133,7 @@ C4Container
         Container(mcp_github, "GITHUB MCP", "Native binary process", "Board & repo operations as @fpittelo")
         Container(mcp_reviewer, "GITHUB_CODE_REVIEWER MCP", "Native binary process", "Formal PR reviews as @devfpittelo (SoD) + issue AC reads (#526), formal-review-only 28-tool surface (#528)")
         Container(mcp_security, "GITHUB_SECURITY MCP", "Native binary process", "Code/secret/dependency alerts, read-only (MADR-0011)")
+        Container(mcp_github_oauth, "GITHUB_OAUTH MCP", "Native binary process (OAuth login)", "Organization-repo evaluation as the signed-in user; in-memory token, @architect only (MADR-0035)")
         Container(mcp_coach, "COACH_MAIN MCP", "Rootless Podman container (MADR-0024)", "Intervals.icu coaching on coach:latest")
         Container(mcp_browser, "BROWSER MCP", "npx @playwright/mcp (pinned, stdio)", "Ephemeral-profile browser automation, loopback-origin allowlist (MADR-0009)")
         Container(mcp_openrouter, "openrouter MCP", "Remote streamable-HTTP", "Model catalog & docs lookup, OAuth")
@@ -144,6 +145,7 @@ C4Container
     Rel(agents, mcp_github, "Board ops via", "GITHUB_* tools")
     Rel(agents, mcp_reviewer, "Reviews via (code-reviewer only)", "GITHUB_CODE_REVIEWER_*")
     Rel(agents, mcp_security, "Alert triage via (cyber-security read-only)", "GITHUB_SECURITY_*")
+    Rel(agents, mcp_github_oauth, "OAuth evaluation via (architect only)", "GITHUB_OAUTH_*")
     Rel(agents, mcp_coach, "Coaching via (coach only)", "COACH_MAIN_* tools")
     Rel(agents, mcp_browser, "Journey verification via (developer/devops only)", "BROWSER_* tools")
     Rel(agents, mcp_openrouter, "Model catalog via", "openrouter_* tools")
@@ -151,6 +153,7 @@ C4Container
     Rel(agents, epfl_ai_api, "Deliberately selected HOME inference via", "OpenAI-compatible HTTPS")
     Rel(mcp_github, github, "Operates", "REST API")
     Rel(mcp_reviewer, github, "Reviews as @devfpittelo", "REST")
+    Rel(mcp_github_oauth, github, "OAuth login (loopback callback) + API", "HTTPS / REST")
     Rel(mcp_coach, intervals, "Reads/writes training data", "HTTPS")
     Rel(mcp_openrouter, openrouter_api, "Serves catalog", "MCP over HTTPS")
     Rel(installer, agents, "Symlinks profile files")
@@ -182,8 +185,9 @@ C4Container
 - `@developer` and `@devops` only: `BROWSER_*: allow` — Playwright browser MCP (ephemeral profile, loopback-origin allowlist) for coach-web dev/qa user-journey verification; all other agents `BROWSER_*: deny` (explicit per-agent backstop).
 - Global default-deny baseline (MADR-0011): `opencode.jsonc` denies `GITHUB_SECURITY_*` at the root `permission` level. The `GITHUB_ACTIONS` MCP namespace retired with its server (MADR-0022, #401) — CI triage is re-homed on the pinned `gh` CLI under the bash `permission.bash` deny tail (destructive/bypass set + retired write equivalent root-denied; @devops-only write carve-out; @developer read-only list/view/watch).
 - `GITHUB_SECURITY_*`: `@cyber-security` only, with `--read-only` flag enforced at process startup and raw secret redaction rules; all other agents deny.
+- **`GITHUB_OAUTH_*` (@architect only, MADR-0035, #573):** a fourth GitHub MCP server on the same pinned native binary, authenticating by interactive OAuth login instead of a stored token (no token configured, in-memory token only, `--oauth-scopes=repo,read:org`, `environment` holding exactly the defensive empty override `GITHUB_PERSONAL_ACCESS_TOKEN: ""`). The three token-based servers (`GITHUB`, `GITHUB_CODE_REVIEWER`, `GITHUB_SECURITY`) are untouched. Root `permission` denies `GITHUB_OAUTH_*`; `agents/architect.md` re-allows it **after** `GITHUB_*: allow` (last-match-wins); the other six agents carry an explicit deny (including `coach` and `code-reviewer`, which deny `GITHUB_*`). Gate 9 (`check_coach_exclusivity.py`) covers the namespace, asserts the rule order in the five `GITHUB_*` allow files and rejects any root `GITHUB_*` wildcard, pins the exact argv (any other flag, including `--oauth-client-id`, `--oauth-client-secret`, `--oauth-callback-port`, `--read-only`, `--toolsets`, `--features`, `--log-file`, `--enable-command-logging`, fails), pins the one-key empty-override environment, and reads the committed four-server command/environment fixture (`harness/config-validation/github-mcp-servers.json`). The authorization link or code received in a tool response is never copied into the conversation, an issue, a comment, a pull request, or evidence (`agents/architect.md`, C3). Notice the empty override is not fail-closed by itself: removing it silently turns the server back into a static-PAT server; the gate is the fail-closed control (MADR-0035).
 - **`GITHUB_ACTIONS_*` and `GITHUB_PROJECTS_*` retired (MADR-0022, #400/#401):** both MCP servers are removed. CI triage is re-homed on the pinned `gh` CLI under the bash tiers gate (Gate 16); the Projects v2 planning namespace, its server, and its `project`-scope PAT are removed. The execution SSOT remains the `status::*` labels + sprint markers (MADR-0013) — no Projects v2 surface exists in the config.
-- The namespace-exclusivity invariant (COACH_* @coach-only #150, single `COACH_MAIN` server and `coach:latest` image pinned by the same gate as of #500; BROWSER_* @developer/@devops-only #207; GITHUB_SECURITY_* MADR-0011) is machine-enforced by `harness/config-validation/check_coach_exclusivity.py` (gate 9 of `harness/run-config-gate.sh`, invoked by `ci.yml` as the delegated config gate).
+- The namespace-exclusivity invariant (COACH_* @coach-only #150, single `COACH_MAIN` server and `coach:latest` image pinned by the same gate as of #500; BROWSER_* @developer/@devops-only #207; GITHUB_SECURITY_* MADR-0011; GITHUB_OAUTH_* @architect-only #573/MADR-0035 with its argv, environment, rule-order and four-server fixture pins) is machine-enforced by `harness/config-validation/check_coach_exclusivity.py` (gate 9 of `harness/run-config-gate.sh`, invoked by `ci.yml` as the delegated config gate).
 
 **Mode gating invariants (enforced since #149):**
 - `opencode.jsonc` sets `"default_agent": "architect"` — every OpenCode session launches into the governed Solution Architect persona (`agents/architect.md` declares `mode: primary`).

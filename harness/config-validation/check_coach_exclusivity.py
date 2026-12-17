@@ -26,6 +26,7 @@ code-reviewer GitHub namespaces — audit finding D2):
   GITHUB_SECURITY_*   GITHUB_SECURITY_*           cyber-security.md
   OPENROUTER_*        OPENROUTER_*                architect.md, coach.md
   GITHUB_CODE_REVIEWER_*  GITHUB_CODE_REVIEWER_*  code-reviewer.md
+  GITHUB_OAUTH_*      GITHUB_OAUTH_*              architect.md
   ==================  ==========================  ============================
 
 GITHUB_ACTIONS (#252, MADR-0011) is retired by MADR-0022 (#401): the
@@ -70,6 +71,25 @@ The OpenRouter MCP server key is pinned to `OPENROUTER` (#510): the key is
 the `/mcps` display name and the tool namespace, and permission globs are
 case-sensitive on Linux — a silent lowercase revert would re-open the
 billing/spend namespace to five agents.
+
+The GITHUB_OAUTH OAuth evaluation server (#573, MADR-0035) is pinned from the
+same parsed `mcp` object plus the `github-mcp-servers.json` fixture:
+ - the `GITHUB_OAUTH` entry is local, enabled, and carries exactly the pinned
+   binary path + `stdio` + one `--oauth-scopes=repo,read:org` argument (any
+   other flag fails, including `--oauth-client-id`, `--oauth-client-secret`,
+   `--oauth-callback-port`, `--read-only`, `--toolsets`, `--features`,
+   `--log-file`, `--enable-command-logging`);
+ - its `environment` block holds exactly one key,
+   `GITHUB_PERSONAL_ACCESS_TOKEN`, with the empty value `""` (the defensive
+   override that keeps the inherited PAT from taking over; removing it makes
+   the server fall back silently to the static token, so this gate is the
+   fail-closed control);
+ - the command and environment of all four GitHub servers (`GITHUB`,
+   `GITHUB_CODE_REVIEWER`, `GITHUB_SECURITY`, `GITHUB_OAUTH`) equal the
+   committed fixture;
+ - in the five agent files that allow `GITHUB_*`, the `GITHUB_OAUTH_*` rule
+   follows `GITHUB_*` (last-match-wins order), and no root `GITHUB_*`
+   wildcard can re-widen the namespace.
 
 Usage: check_coach_exclusivity.py [REPO_ROOT]
 """
@@ -120,7 +140,41 @@ NAMESPACE_POLICIES = {
         "allow_agents": frozenset({"code-reviewer.md"}),
         "provenance": "#365 (MADR-0008)",
     },
+    # #573 (MADR-0035): the OAuth evaluation server is @architect-only; every
+    # other agent — including the two that deny GITHUB_* — carries an explicit
+    # deny. In the five GITHUB_* allow files the rule follows GITHUB_*.
+    "GITHUB_OAUTH": {
+        "keys": ("GITHUB_OAUTH_*",),
+        "allow_agents": frozenset({"architect.md"}),
+        "provenance": "#573 (MADR-0035)",
+    },
 }
+
+GITHUB_OAUTH_BINARY = "{env:HOME}/.local/bin/github-mcp-server"
+GITHUB_OAUTH_SCOPES = "repo,read:org"
+GITHUB_OAUTH_COMMAND: tuple[str, ...] = (
+    GITHUB_OAUTH_BINARY,
+    "stdio",
+    f"--oauth-scopes={GITHUB_OAUTH_SCOPES}",
+)
+GITHUB_OAUTH_ENVIRONMENT = {"GITHUB_PERSONAL_ACCESS_TOKEN": ""}
+GITHUB_OAUTH_FORBIDDEN_FLAGS = (
+    "--oauth-client-id",
+    "--oauth-client-secret",
+    "--oauth-callback-port",
+    "--read-only",
+    "--toolsets",
+    "--features",
+    "--log-file",
+    "--enable-command-logging",
+)
+GITHUB_SERVERS_FIXTURE = "github-mcp-servers.json"
+GITHUB_SERVERS = (
+    "GITHUB",
+    "GITHUB_CODE_REVIEWER",
+    "GITHUB_SECURITY",
+    "GITHUB_OAUTH",
+)
 
 # Governed partial-allow postures (#252, MADR-0011 C3):
 # namespace -> agent file -> tool-level permission keys required verbatim
@@ -340,6 +394,201 @@ def namespace_key_re(prefix: str) -> re.Pattern[str]:
     return re.compile(rf"^\s*({prefix}[A-Za-z0-9_]*\*?):\s*(allow|deny)\s*$")
 
 
+ANY_RULE_RE = re.compile(r"^\s*([A-Za-z0-9_*]+):\s*(allow|deny)\s*$")
+
+
+def load_github_servers_fixture(
+    root: Path, failures: list[str]
+) -> dict[str, dict[str, object]] | None:
+    """Load and bind the GitHub servers command+environment fixture (#573)."""
+    path = root / "harness" / "config-validation" / GITHUB_SERVERS_FIXTURE
+    rel = path.relative_to(root)
+    try:
+        raw = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as exc:
+        failures.append(
+            f"{rel}: unreadable or invalid GitHub servers fixture ({exc}) "
+            f"(#573 fail-closed pin)"
+        )
+        return None
+    if not isinstance(raw, dict) or not isinstance(raw.get("servers"), dict):
+        failures.append(
+            f"{rel}: fixture must be an object with a 'servers' object (#573)"
+        )
+        return None
+    servers = raw["servers"]
+    assert isinstance(servers, dict)
+    if set(servers) != set(GITHUB_SERVERS):
+        failures.append(
+            f"{rel}: fixture servers must be exactly {sorted(GITHUB_SERVERS)} "
+            f"(#573 — command+environment pin of the three untouched servers "
+            f"and GITHUB_OAUTH); found {sorted(servers)}"
+        )
+        return None
+    parsed: dict[str, dict[str, object]] = {}
+    for name in GITHUB_SERVERS:
+        entry = servers[name]
+        if not isinstance(entry, dict):
+            failures.append(f"{rel}: fixture server '{name}' must be an object")
+            continue
+        command = entry.get("command")
+        environment = entry.get("environment")
+        if (
+            not isinstance(command, list)
+            or not command
+            or not all(isinstance(arg, str) for arg in command)
+        ):
+            failures.append(
+                f"{rel}: fixture server '{name}' command must be a non-empty "
+                f"list of strings (#573)"
+            )
+            continue
+        if not isinstance(environment, dict) or not all(
+            isinstance(key, str) and isinstance(value, str)
+            for key, value in environment.items()
+        ):
+            failures.append(
+                f"{rel}: fixture server '{name}' environment must be an object "
+                f"of string values (#573)"
+            )
+            continue
+        parsed[name] = {"command": list(command), "environment": environment}
+    if len(parsed) != len(GITHUB_SERVERS):
+        return None
+    return parsed
+
+
+SET_VALUED_CSV_FLAGS = ("--toolsets=", "--exclude-tools=")
+
+
+def _pinned_command_shape(command: object) -> object:
+    """Normalize a command list for fixture comparison.
+
+    Set-valued CSV flags (``--toolsets=``, ``--exclude-tools=``) keep their
+    existing set-equality semantics (reordered CSV passes); every other
+    argument is compared verbatim and order-sensitively.
+    """
+    if not isinstance(command, list):
+        return command
+    shape: list[object] = []
+    for arg in command:
+        if isinstance(arg, str) and arg.startswith(SET_VALUED_CSV_FLAGS):
+            flag, _sep, value = arg.partition("=")
+            shape.append(f"{flag}={','.join(sorted(value.split(',')))}")
+        else:
+            shape.append(arg)
+    return shape
+
+
+def check_github_servers_fixture(
+    mcp: dict,
+    rel: Path,
+    failures: list[str],
+    servers: dict[str, dict[str, object]] | None,
+) -> None:
+    """Pin command and environment of all four GitHub servers (#573 AC1/AC2)."""
+    if servers is None:
+        return
+    for name in GITHUB_SERVERS:
+        server = mcp.get(name)
+        if not isinstance(server, dict):
+            failures.append(
+                f"{rel}: mcp '{name}' must exist — its command and environment "
+                f"are pinned by {GITHUB_SERVERS_FIXTURE} (#573)"
+            )
+            continue
+        command = server.get("command")
+        if _pinned_command_shape(command) != _pinned_command_shape(
+            servers[name]["command"]
+        ):
+            failures.append(
+                f"{rel}: mcp '{name}' command must equal the {GITHUB_SERVERS_FIXTURE} "
+                f"pin {servers[name]['command']!r} (#573); found {command!r}"
+            )
+        environment = server.get("environment")
+        if environment != servers[name]["environment"]:
+            failures.append(
+                f"{rel}: mcp '{name}' environment must equal the "
+                f"{GITHUB_SERVERS_FIXTURE} pin {servers[name]['environment']!r} "
+                f"(#573); found {environment!r}"
+            )
+
+
+def check_github_oauth_server(mcp: dict, rel: Path, failures: list[str]) -> None:
+    """Pin GITHUB_OAUTH argv and empty-override environment (#573, C1/C2)."""
+    server = mcp.get("GITHUB_OAUTH")
+    if not isinstance(server, dict):
+        failures.append(
+            f"{rel}: mcp 'GITHUB_OAUTH' must exist (#573, MADR-0035 — OAuth "
+            f"evaluation server on the pinned binary)"
+        )
+        return
+    if server.get("type") != "local":
+        failures.append(
+            f"{rel}: mcp 'GITHUB_OAUTH' must be type 'local' (#573); found "
+            f"{server.get('type')!r}"
+        )
+    if server.get("enabled") is not True:
+        failures.append(
+            f"{rel}: mcp 'GITHUB_OAUTH' must be enabled: true (#573); found "
+            f"{server.get('enabled')!r}"
+        )
+    command = server.get("command")
+    if not isinstance(command, list):
+        failures.append(
+            f"{rel}: mcp 'GITHUB_OAUTH' command must be a list (#573); found "
+            f"{command!r}"
+        )
+    else:
+        args = [arg for arg in command if isinstance(arg, str)]
+        for flag in GITHUB_OAUTH_FORBIDDEN_FLAGS:
+            if any(arg == flag or arg.startswith(f"{flag}=") for arg in args):
+                failures.append(
+                    f"{rel}: mcp 'GITHUB_OAUTH' must NOT carry '{flag}' (#573, "
+                    f"MADR-0035 C1 — exact argv pin); found {command!r}"
+                )
+        if command != list(GITHUB_OAUTH_COMMAND):
+            failures.append(
+                f"{rel}: mcp 'GITHUB_OAUTH' command must be exactly "
+                f"{list(GITHUB_OAUTH_COMMAND)!r} (pinned binary path, 'stdio', "
+                f"one --oauth-scopes argument with the merged scope set; any "
+                f"other flag fails the gate, #573/MADR-0035 C1); found "
+                f"{command!r}"
+            )
+    environment = server.get("environment")
+    if not isinstance(environment, dict):
+        failures.append(
+            f"{rel}: mcp 'GITHUB_OAUTH' environment block must be an object "
+            f"holding exactly GITHUB_PERSONAL_ACCESS_TOKEN: \"\" (#573, "
+            f"MADR-0035 C2 — the empty override keeps the inherited PAT from "
+            f"taking over); found {environment!r}"
+        )
+    else:
+        keys = set(environment)
+        if "GITHUB_PERSONAL_ACCESS_TOKEN" not in keys:
+            failures.append(
+                f"{rel}: mcp 'GITHUB_OAUTH' environment must contain the "
+                f"defensive empty override GITHUB_PERSONAL_ACCESS_TOKEN: \"\" "
+                f"(#573, MADR-0035 C2 — removing it silently falls back to the "
+                f"inherited static PAT); found {environment!r}"
+            )
+        extra = sorted(keys - {"GITHUB_PERSONAL_ACCESS_TOKEN"})
+        if extra:
+            failures.append(
+                f"{rel}: mcp 'GITHUB_OAUTH' environment must hold exactly one "
+                f"key GITHUB_PERSONAL_ACCESS_TOKEN (#573, MADR-0035 C2); found "
+                f"extra key(s) {extra}"
+            )
+        value = environment.get("GITHUB_PERSONAL_ACCESS_TOKEN")
+        if "GITHUB_PERSONAL_ACCESS_TOKEN" in keys and value != "":
+            failures.append(
+                f"{rel}: mcp 'GITHUB_OAUTH' environment "
+                f"GITHUB_PERSONAL_ACCESS_TOKEN must be the empty string "
+                f"(#573, MADR-0035 C2 — a non-empty value is a token or makes "
+                f"the server skip OAuth); found {value!r}"
+            )
+
+
 def check_global_baseline(root: Path, failures: list[str]) -> None:
     """Every governed namespace is default-denied at the root permission level."""
     config = root / "opencode.jsonc"
@@ -368,6 +617,16 @@ def check_global_baseline(root: Path, failures: list[str]) -> None:
                     f"only {', '.join(policy['keys'])} are canonical (pattern "
                     f"drift, see #108)"
                 )
+    # #573 (MADR-0035 C6): a root GITHUB_* wildcard matches every
+    # GITHUB_OAUTH_<tool> tool ID and could re-widen the namespace for
+    # built-in subagents; the governed GITHUB namespaces are denied by their
+    # own canonical keys only.
+    if "GITHUB_*" in permission:
+        failures.append(
+            f"{rel}: root permission must not declare 'GITHUB_*' — it would "
+            f"match and could re-widen the governed GITHUB namespaces "
+            f"(#573, MADR-0035 C6); found {permission['GITHUB_*']!r}"
+        )
     # #500: the Coach MCP topology is part of the invariant — a permission-only
     # gate cannot see an all-disabled or duplicated COACH server set.
     mcp = data.get("mcp")
@@ -395,6 +654,12 @@ def check_global_baseline(root: Path, failures: list[str]) -> None:
                 f"{rel}: mcp 'COACH_MAIN' image ref must end in 'coach:latest' "
                 f"(#107 image policy, #500); found {command!r}"
             )
+    # #573 (MADR-0035): exact argv + empty-override environment of the OAuth
+    # server, and the command+environment fixture pinning all four GitHub
+    # servers (the three untouched ones included).
+    servers_fixture = load_github_servers_fixture(root, failures)
+    check_github_servers_fixture(mcp, rel, failures, servers_fixture)
+    check_github_oauth_server(mcp, rel, failures)
     # #252/MADR-0011 C8: the GITHUB_SECURITY flag/toolset pin (2026-12-08
     # audit — the accepted ADR's flag-validation clause had no machine check).
     check_github_security_server(mcp, rel, failures)
@@ -747,6 +1012,32 @@ def check_agent_specs(root: Path, failures: list[str]) -> None:
                     required_denies,
                     failures,
                 )
+            # #573 (MADR-0035 C6): in the five files that allow GITHUB_*, the
+            # GITHUB_OAUTH_* rule must follow GITHUB_* (last-match-wins).
+            if namespace == "GITHUB_OAUTH":
+                sequence = agent_rule_sequence(agent, ANY_RULE_RE)
+                github_positions = [
+                    index
+                    for index, (key, _value) in enumerate(sequence)
+                    if key == "GITHUB_*"
+                ]
+                oauth_positions = [
+                    index
+                    for index, (key, _value) in enumerate(sequence)
+                    if key == "GITHUB_OAUTH_*"
+                ]
+                if github_positions and oauth_positions:
+                    github_index = github_positions[-1]
+                    oauth_index = oauth_positions[-1]
+                    if (
+                        sequence[github_index][1] == "allow"
+                        and oauth_index < github_index
+                    ):
+                        failures.append(
+                            f"{rel}: 'GITHUB_OAUTH_*' must appear after "
+                            f"'GITHUB_*' (last-match-wins order, #573, "
+                            f"MADR-0035 C6)"
+                        )
             for key in rules:
                 if (
                     key not in policy["keys"]
@@ -790,8 +1081,11 @@ def main(argv: list[str]) -> int:
         f"OPENROUTER_* is @architect/@coach-only and GITHUB_CODE_REVIEWER_* "
         f"is @code-reviewer-only (#365, MADR-0008; formal-review-only surface "
         f"with the 15 ordered deny/exclude tools, bound v2.2.0 fixture and "
-        f"flags pinned per #526/#528); the GITHUB_ACTIONS and GITHUB_PROJECTS "
-        f"namespaces retired with their servers (MADR-0022, #401 / #400)"
+        f"flags pinned per #526/#528), GITHUB_OAUTH_* is @architect-only "
+        f"(#573, MADR-0035; rule order after GITHUB_*, exact argv and "
+        f"empty-override environment pinned, four-server command/environment "
+        f"fixture); the GITHUB_ACTIONS and GITHUB_PROJECTS namespaces retired "
+        f"with their servers (MADR-0022, #401 / #400)"
     )
     return 0
 
