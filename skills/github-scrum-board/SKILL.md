@@ -162,21 +162,22 @@ When a story's acceptance criteria are all fulfilled **except** a pending-PO one
 
 ### MCP Write-Verification Pattern (verify-or-escalate)
 
-- **Separated calls:** `GITHUB_issue_write` updates MUST use separated calls (state-only first, then labels-only); combined label+state+state_reason update calls are prohibited — known silent-failure mode (3 occurrences: #218, #221, #229).
+- **Separated calls:** `GITHUB_OAUTH_issue_write` updates MUST use separated calls (state-only first, then labels-only); combined label+state+state_reason update calls are prohibited — known silent-failure mode (3 occurrences: #218, #221, #229).
 - **Fresh-read verification:** Every write MUST be verified with a fresh read before reporting success.
 - **`parent_issue_number`:** valid on `create` only.
+- **Timeout-then-verify (#576, MADR-0036):** after a first call that times out while waiting for the login, verify by a fresh read before any retry — the write may already have happened (this rule takes precedence over the retry-once wording below for the timeout case).
 - **Verify-or-escalate (MADR-0013):** separated call → fresh read → on failure **retry once** → still unconfirmed → flag `blocker::active` (where possible) and fall back to `@architect` under the Closeout-Fallback rule. **No board state is reported done without a confirming read.**
 
 ### Closeout-Fallback
 
 - **Fallback rule (#344):** If `@scrum-master` write tooling fails during DoD closeout, `@scrum-master` executes the fallback **autonomously** — the `gh` CLI fallback and remote branch deletion below are covered by its scoped bash allowlist (`agents/scrum-master.md`, #344: `gh issue *`, `gh pr *`, `git push origin --delete *`; everything else stays denied). Escalation to `@architect` remains ONLY for MCP-schema failures the fallback cannot solve (precedent 2×: Sprint 13 pre-promotion remediation of #218/#221/#229; Sprint 14 #236 closeout).
 - **Correct tool usage notes:**
-  - `GITHUB_add_issue_comment` takes `body` only — never combine with `comment_id`.
-  - `GITHUB_issue_write` update takes only the changed fields — never `parent_issue_number` (create-only; see `agents/scrum-master.md` MCP Tool-Call Discipline, #304).
+  - `GITHUB_OAUTH_add_issue_comment` takes `body` only — never combine with `comment_id`.
+  - `GITHUB_OAUTH_issue_write` update takes only the changed fields — never `parent_issue_number` (create-only; see `agents/scrum-master.md` MCP Tool-Call Discipline, #304).
   - Remote branch deletion is a bash operation (`git push origin --delete <branch>`), not an MCP tool — **owned autonomously by `@scrum-master` since #344** (allowlist pattern `git push origin --delete *`), for merged feature-branch cleanup only.
   - All writes follow the MCP Write-Verification Pattern (separated calls + fresh-read verification).
 - **Privileged fallback path (#304, proven 2026-10-13; owned autonomously by `@scrum-master` since #344):** when MCP write paths fail (schema rejection or silent field stripping), use the `gh` CLI with inline env injection — `GH_TOKEN="${GITHUB_PERSONAL_ACCESS_TOKEN}" gh <command>` (shell assignment, NOT the `env` command, which is denied as a root-tail wrapper prefix — MADR-0029, #475). Proven sufficient for issue labels (`gh issue edit`) and repo-wide verification (`gh issue list` / `gh pr list`). **Label-definition CRUD (`gh label create/delete`) is NOT covered by the `@scrum-master` bash allowlist** (`gh issue *`, `gh pr *`, `git push origin --delete *` only) — label-definition changes route to `@architect`/`@devops`, unless a future permission decision consciously extends the allowlist.
-- **Label writes — permitted paths only (#304, #524):** `GITHUB_issue_write` separated calls plus fresh-read verification are the **primary** path (MCP Write-Verification Pattern above). `gh pr edit` is broken for label writes (#304) and `gh api *` is root-denied for every agent (MADR-0022 C5) — **never use `gh api` for closeout or label fallback**. The only documented CLI issue-label fallback is the permitted `gh issue edit` family, covered by the `@scrum-master` `gh issue *` allowlist: `gh issue edit <n> --add-label <label>` / `gh issue edit <n> --remove-label <label>`.
+- **Label writes — permitted paths only (#304, #524):** `GITHUB_OAUTH_issue_write` separated calls plus fresh-read verification are the **primary** path (MCP Write-Verification Pattern above). `gh pr edit` is broken for label writes (#304) and `gh api *` is root-denied for every agent (MADR-0022 C5) — **never use `gh api` for closeout or label fallback**. The only documented CLI issue-label fallback is the permitted `gh issue edit` family, covered by the `@scrum-master` `gh issue *` allowlist: `gh issue edit <n> --add-label <label>` / `gh issue edit <n> --remove-label <label>`.
 
 ---
 

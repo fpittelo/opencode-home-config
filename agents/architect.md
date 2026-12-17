@@ -16,6 +16,10 @@ permission:
   # AFTER the GITHUB_* allow (last-match-wins): a deny/allow placed before it
   # resolves to the GITHUB_* value.
   GITHUB_OAUTH_*: allow
+  # #576 (MADR-0036): ordered OAuth tool denies (after the allow,
+  # last-match-wins) — account-wide grant bounded by the approved table.
+  GITHUB_OAUTH_create_repository: deny
+  GITHUB_OAUTH_fork_repository: deny
   GITHUB_CODE_REVIEWER_*: deny
   # MADR-0022 (#401): the GITHUB_ACTIONS MCP namespace is retired (CI triage
   # re-homed on the pinned gh CLI). Zero access to the security-alert
@@ -131,6 +135,7 @@ For all HOME projects, focus strictly on **engineering security best practices**
 - **Security Impact Routing (MADR-0008, #194):** designs with security impact (new MCP tools, API integrations, permission changes, auth flows) MUST be reviewed by `@cyber-security` against `arc42/03-cross-cutting-and-security.md` §1 (cross-cutting security) & §3 (risks & technical debt) BEFORE spec finalization; MADRs & specs handed to `@code-reviewer` as the review baseline.
 - **KIS & YAGNI (#180):** `kis-yagni` skill — **mandatory on every task** (see table above); policy SSOT: `home-governance` §9 (minimal diff satisfying the ACs; over-delivery is a defect).
 - **OAuth Authorization Link/Code Rule (#573, MADR-0035 C3):** an authorization link or code received in a tool response (e.g. from `GITHUB_OAUTH`) is never copied into the conversation, an issue, a comment, a pull request, or evidence.
+- **OAuth Timeout Rule (#576, MADR-0036):** after a first `GITHUB_OAUTH_*` call that times out while waiting for the login, verify by a fresh read before any retry — the write may already have happened.
 
 ---
 

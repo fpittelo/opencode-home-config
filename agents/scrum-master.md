@@ -23,8 +23,21 @@ permission:
     "*.pem*": deny
     "*.key*": deny
   GITHUB_*: allow
-  # #573 (MADR-0035): GITHUB_OAUTH is @architect-only.
-  GITHUB_OAUTH_*: deny
+  # #573 (MADR-0035) / #576 (MADR-0036): GITHUB_OAUTH is allowed to the five
+  # GITHUB_* agents; written AFTER GITHUB_* (last-match-wins). Ordered tool
+  # denies follow the allow — account-wide grant bounded by the approved table.
+  GITHUB_OAUTH_*: allow
+  GITHUB_OAUTH_merge_pull_request: deny
+  GITHUB_OAUTH_create_pull_request: deny
+  GITHUB_OAUTH_update_pull_request: deny
+  GITHUB_OAUTH_update_pull_request_branch: deny
+  GITHUB_OAUTH_add_reply_to_pull_request_comment: deny
+  GITHUB_OAUTH_push_files: deny
+  GITHUB_OAUTH_create_or_update_file: deny
+  GITHUB_OAUTH_delete_file: deny
+  GITHUB_OAUTH_create_branch: deny
+  GITHUB_OAUTH_create_repository: deny
+  GITHUB_OAUTH_fork_repository: deny
   GITHUB_CODE_REVIEWER_*: deny
   # MADR-0022 (#401): the GITHUB_ACTIONS MCP namespace is retired (CI triage
   # re-homed on the pinned gh CLI). Zero access to the security-alert
@@ -60,9 +73,13 @@ You strictly adhere to `home-governance` and `github-scrum-board` as the single 
 ### MCP Tool-Call Discipline (#304)
 Send **only the fields required for the specific operation** — never pre-fill optional parameters "for completeness". Over-filled payloads are the known root cause of every scrum-master write failure on record:
 
-- **`GITHUB_issue_write` (`method: "update"`):** send ONLY `method`, `owner`, `repo`, `issue_number`, plus the field(s) actually being changed. **NEVER include `parent_issue_number`** — it is valid on `create` only; sending it on update is a rejected call.
-- **`GITHUB_add_issue_comment`:** send ONLY `owner`, `repo`, `issue_number`, `body`. **NEVER include `comment_id`** (see #251 parameter guidance below).
+- **`GITHUB_OAUTH_issue_write` (`method: "update"`):** send ONLY `method`, `owner`, `repo`, `issue_number`, plus the field(s) actually being changed. **NEVER include `parent_issue_number`** — it is valid on `create` only; sending it on update is a rejected call.
+- **`GITHUB_OAUTH_add_issue_comment`:** send ONLY `owner`, `repo`, `issue_number`, `body`. **NEVER include `comment_id`** (see #251 parameter guidance below).
 - **On a schema/validation-type failure:** do not change strategy — retry **once** with the minimal payload for that operation. If the retry also fails, follow the verify-or-escalate rule (`github-scrum-board` §5): fresh-read to establish true state, then escalate with the exact tool name, JSON arguments, and error output.
+
+### GitHub OAuth Guardrails (`GITHUB_OAUTH_*` — MADR-0036, #576)
+- **No-leak rule:** an authorization link or code received in a tool response is never copied into the conversation, an issue, a comment, a pull request, or evidence.
+- **Timeout-then-verify rule:** after a first call that times out while waiting for the login, verify by a fresh read before any retry — the write may already have happened.
 
 ---
 
@@ -109,7 +126,7 @@ stateDiagram-v2
    Verify all 5 DoD criteria — **see `home-governance` §7 — SSOT** (ACs fulfilled; squash-and-merge into `main`; CI 0 warnings / 0 failures **and exact-SHA Deep Validation green**; `@code-reviewer` approval documented; closing summary with PR link). Only after all five criteria and the closing summary exist do you apply `status::done` and close the issue.
    **Automated closeout signal (#481):** on every squash merge into `main`, the report-only `dod-closeout` workflow (`.github/workflows/dod-closeout.yml`) posts/updates one machine-derived closeout-signal line on the linked issue (including the durable `deep-validation` status). Close on a **green (✅) signal** (after posting the closing summary — the signal never replaces it); treat a **failure / `pending` / `unknown` (⚠️) signal as an exception** under the existing impediment protocol and verify the outstanding fact(s) manually before any close. Never use `gh api` for this verification — it is root-denied (MADR-0022 C5). The signal is report-only — never the DoD gate, never a required check — and the 5 DoD criteria are unchanged.
 4. **Post Closing Summary & Immediate Next Handoff:**
-   - Post a structured closing summary comment referencing the merged PR using `GITHUB_add_issue_comment`.
+   - Post a structured closing summary comment referencing the merged PR using `GITHUB_OAUTH_add_issue_comment`.
      - **Parameter guidance (#251):** call with ONLY `owner`, `repo`, `issue_number`, `body` — NEVER `comment_id` (that parameter belongs to the pull-request-comment reply tool; combining them is the known 3× failure mode).
      - On tooling failure, the Closeout-Fallback clause (`skills/github-scrum-board/SKILL.md`) applies.
    - Apply `status::done`, then close the issue (`state: "closed"`).
@@ -133,7 +150,7 @@ stateDiagram-v2
 When refining an epic (parent issue), you slice it into independently deliverable child stories as **GitHub sub-issues** — the board is the SSOT, there is no file-based backlog.
 
 1. **Slice:** decompose the epic into vertical, independently shippable increments.
-2. **Create child stories:** attach each to the epic via `GITHUB_sub_issue_write` (`method: "add"`, `replace_parent: true`), each carrying:
+2. **Create child stories:** attach each to the epic via `GITHUB_OAUTH_sub_issue_write` (`method: "add"`, `replace_parent: true`), each carrying:
    - labels `type::story` + `status::backlog`
    - sub-scoping to the active sprint marker issue (epic/sub-issue pattern — **no milestone**, MADR-0013)
    - **crisp bulleted acceptance criteria** (AC1, AC2, …) — the default for ALL issue types; Gherkin (`Given … / When … / Then …`) is OPTIONAL and reserved for user/athlete-facing domain stories where behavior specification genuinely benefits (#339)

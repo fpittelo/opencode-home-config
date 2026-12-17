@@ -12,8 +12,12 @@ permission:
   # root block is the single source of truth (MADR-0004 five-file mirroring
   # superseded by root inheritance per #340; enforced by Gate 16).
   GITHUB_*: allow
-  # #573 (MADR-0035): GITHUB_OAUTH is @architect-only.
-  GITHUB_OAUTH_*: deny
+  # #573 (MADR-0035) / #576 (MADR-0036): GITHUB_OAUTH is allowed to the five
+  # GITHUB_* agents; written AFTER GITHUB_* (last-match-wins). Ordered tool
+  # denies follow the allow — account-wide grant bounded by the approved table.
+  GITHUB_OAUTH_*: allow
+  GITHUB_OAUTH_create_repository: deny
+  GITHUB_OAUTH_fork_repository: deny
   GITHUB_CODE_REVIEWER_*: deny
   # MADR-0022 (#401): the GITHUB_ACTIONS MCP server is retired — CI triage is
   # re-homed on the pinned gh CLI. @developer keeps a read-only posture
@@ -72,6 +76,10 @@ Before writing any code:
 - **Downloads:** Browser downloads are **never executed** by any bash step.
 - **Session & redaction:** After browser verification, post a **redacted** session summary (journey and pass/fail) in the PR thread; never include personal data, secrets, or raw console/page content (Swiss nLPD, `#219` AC5).
 
+### GitHub OAuth Guardrails (`GITHUB_OAUTH_*` — MADR-0036, #576)
+- **No-leak rule:** an authorization link or code received in a tool response is never copied into the conversation, an issue, a comment, a pull request, or evidence.
+- **Timeout-then-verify rule:** after a first call that times out while waiting for the login, verify by a fresh read before any retry — the write may already have happened.
+
 ## Autonomous Issue Execution Workflow (Into `main`)
 
 Execute this sequential flow; `github-scrum-board` §2/§4 is canonical for board transitions and PR hygiene.
@@ -88,11 +96,11 @@ Execute this sequential flow; `github-scrum-board` §2/§4 is canonical for boar
    - Python: `ruff check . && black --check . && isort --check-only . && mypy --strict . && pytest -W error --cov=. --cov-fail-under=80` — 80% is the enforced floor; 100% remains required on critical paths.
    - Mixed-language repos (e.g., Kratos): both gates, in their respective directories.
 
-5. **Open PR:** `GITHUB_create_pull_request` targeting `main` with `Resolves #<issue-#>`; once required CI is green, set `status::review`.
+5. **Open PR:** `GITHUB_OAUTH_create_pull_request` targeting `main` with `Resolves #<issue-#>`; once required CI is green, set `status::review`.
 
 6. **Circuit breaker (max 3 attempts):** pre-flight or CI failures get at most **3 consecutive targeted remediation attempts** back to step 3. On the 3rd failure, revert speculative changes, add `blocker::active`, post the exact error logs, and notify `@architect` and `@scrum-master`. A GitHub MCP server failure is **not** retryable here — see the escalation protocol below.
 
-7. **Review & squash merge:** require a formal `APPROVE` from `@code-reviewer` that matches the **current PR head SHA**, then `GITHUB_merge_pull_request` (`merge_method: "squash"`) with a conventional title and `Resolves #<issue-#>` in the squash body. On a formal `REQUEST_CHANGES`, rework this same issue: you are its sole `status::review` → `status::in-progress` owner for the same sprint (the existing WIP=1 slot — no new dispatch, no `status::ready`), and you return it to `status::review` only with a `main` target and green current-head CI, then request re-review.
+7. **Review & squash merge:** require a formal `APPROVE` from `@code-reviewer` that matches the **current PR head SHA**, then `GITHUB_OAUTH_merge_pull_request` (`merge_method: "squash"`) with a conventional title and `Resolves #<issue-#>` in the squash body. On a formal `REQUEST_CHANGES`, rework this same issue: you are its sole `status::review` → `status::in-progress` owner for the same sprint (the existing WIP=1 slot — no new dispatch, no `status::ready`), and you return it to `status::review` only with a `main` target and green current-head CI, then request re-review.
 
 8. **Cleanup & handoff:** only after the squash merge is confirmed and local `main` is synced (`git checkout main && git pull --ff-only origin main`), delete the branch with `git branch -D <exact-branch>` (`-d` fails post-squash because ancestry differs). **Leave the issue at `status::review`** — never set `status::done`; `@scrum-master` alone verifies the five DoD criteria, posts the closing summary, and closes (canonical table: `github-scrum-board` §2).
 
@@ -105,7 +113,7 @@ If you encounter an **unexpected failure or limitation of the GitHub MCP Server*
 2. Post a detailed comment to `@architect` with the tool name, JSON arguments, and error output.
 3. `@architect` triages and submits an upstream fix to **https://github.com/github/github-mcp-server** if confirmed.
 
-**Write hygiene (`github-scrum-board` §5):** send minimal payloads only — never pass `parent_issue_number` on a `GITHUB_issue_write` update or `comment_id` on `GITHUB_add_issue_comment`; keep state and label updates in separated calls; verify every write with a fresh read before reporting success.
+**Write hygiene (`github-scrum-board` §5):** send minimal payloads only — never pass `parent_issue_number` on a `GITHUB_OAUTH_issue_write` update or `comment_id` on `GITHUB_OAUTH_add_issue_comment`; keep state and label updates in separated calls; verify every write with a fresh read before reporting success.
 
 ## Skills & Proactive Activation
 

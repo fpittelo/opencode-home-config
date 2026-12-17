@@ -16,7 +16,8 @@ pass per namespace:
 Governed namespaces (#150 for COACH_*, #207/MADR-0009 for BROWSER_*, #252 /
 MADR-0011 for the extended GitHub MCP namespaces, #311/MADR-0014 for the
 Projects v2 planning namespace, #365/MADR-0008 for the OpenRouter MCP and
-code-reviewer GitHub namespaces — audit finding D2):
+code-reviewer GitHub namespaces — audit finding D2; #576/MADR-0036 five-agent
+GITHUB_OAUTH access):
 
   ==================  ==========================  ============================
   Namespace           Canonical patterns          Sole allow whitelist
@@ -26,7 +27,9 @@ code-reviewer GitHub namespaces — audit finding D2):
   GITHUB_SECURITY_*   GITHUB_SECURITY_*           cyber-security.md
   OPENROUTER_*        OPENROUTER_*                architect.md, coach.md
   GITHUB_CODE_REVIEWER_*  GITHUB_CODE_REVIEWER_*  code-reviewer.md
-  GITHUB_OAUTH_*      GITHUB_OAUTH_*              architect.md
+  GITHUB_OAUTH_*      GITHUB_OAUTH_*              architect.md, cyber-security.md,
+                                                  developer.md, devops.md,
+                                                  scrum-master.md
   ==================  ==========================  ============================
 
 GITHUB_ACTIONS (#252, MADR-0011) is retired by MADR-0022 (#401): the
@@ -87,9 +90,16 @@ same parsed `mcp` object plus the `github-mcp-servers.json` fixture:
  - the command and environment of all four GitHub servers (`GITHUB`,
    `GITHUB_CODE_REVIEWER`, `GITHUB_SECURITY`, `GITHUB_OAUTH`) equal the
    committed fixture;
- - in the five agent files that allow `GITHUB_*`, the `GITHUB_OAUTH_*` rule
-   follows `GITHUB_*` (last-match-wins order), and no root `GITHUB_*`
-   wildcard can re-widen the namespace.
+ - in every agent file that carries both rules, the three governed GitHub
+   namespace rules (`GITHUB_OAUTH_*`, `GITHUB_CODE_REVIEWER_*`,
+   `GITHUB_SECURITY_*`) follow `GITHUB_*` (last-match-wins order), and no
+   root `GITHUB_*` wildcard can re-widen the namespace;
+ - since #576 (MADR-0036) the ordered per-agent `GITHUB_OAUTH_<tool>`
+   denies come from ONE shared table (`GITHUB_OAUTH_DENY_TOOLS`, 2 / 11 /
+   13 tools), are required verbatim after `GITHUB_OAUTH_*: allow`, are
+   bound by name to the committed v2.2.0 tool inventory fixture, and
+   representative tool IDs of all four GitHub namespaces resolve per agent
+   by last-match-wins over the ordered rules.
 
 Usage: check_coach_exclusivity.py [REPO_ROOT]
 """
@@ -140,14 +150,64 @@ NAMESPACE_POLICIES = {
         "allow_agents": frozenset({"code-reviewer.md"}),
         "provenance": "#365 (MADR-0008)",
     },
-    # #573 (MADR-0035): the OAuth evaluation server is @architect-only; every
-    # other agent — including the two that deny GITHUB_* — carries an explicit
-    # deny. In the five GITHUB_* allow files the rule follows GITHUB_*.
+    # #573 (MADR-0035) / #576 (MADR-0036): the OAuth server is allowed to the
+    # five GITHUB_* allow agents (architect, cyber-security, developer, devops,
+    # scrum-master); coach and code-reviewer carry an explicit deny. The rule
+    # follows GITHUB_* (last-match-wins) and the ordered tool denies follow it.
     "GITHUB_OAUTH": {
         "keys": ("GITHUB_OAUTH_*",),
-        "allow_agents": frozenset({"architect.md"}),
-        "provenance": "#573 (MADR-0035)",
+        "allow_agents": frozenset(
+            {
+                "architect.md",
+                "cyber-security.md",
+                "developer.md",
+                "devops.md",
+                "scrum-master.md",
+            }
+        ),
+        "provenance": "#573 (MADR-0035); #576 (MADR-0036)",
     },
+}
+
+# The five agent files that allow GITHUB_* (the base token-based server) and,
+# since #576, GITHUB_OAUTH_*. coach.md and code-reviewer.md deny both.
+GITHUB_ALLOW_AGENT_FILES = frozenset(
+    {
+        "architect.md",
+        "cyber-security.md",
+        "developer.md",
+        "devops.md",
+        "scrum-master.md",
+    }
+)
+
+# #576 (MADR-0036): the approved ordered GITHUB_OAUTH tool deny table — the
+# single gate-9 SSOT for the per-agent OAuth tool denies (written after the
+# GITHUB_OAUTH_* allow, last-match-wins). Bound by name to the committed
+# v2.2.0 tool inventory fixture; table shape 2 / 11 / 13.
+GITHUB_OAUTH_SCOPED_DENY_TOOLS: tuple[str, ...] = (
+    "merge_pull_request",
+    "create_pull_request",
+    "update_pull_request",
+    "update_pull_request_branch",
+    "add_reply_to_pull_request_comment",
+    "push_files",
+    "create_or_update_file",
+    "delete_file",
+    "create_branch",
+    "create_repository",
+    "fork_repository",
+)
+GITHUB_OAUTH_DENY_TOOLS: dict[str, tuple[str, ...]] = {
+    "architect.md": ("create_repository", "fork_repository"),
+    "developer.md": ("create_repository", "fork_repository"),
+    "devops.md": ("create_repository", "fork_repository"),
+    "scrum-master.md": GITHUB_OAUTH_SCOPED_DENY_TOOLS,
+    "cyber-security.md": (
+        *GITHUB_OAUTH_SCOPED_DENY_TOOLS,
+        "issue_write",
+        "sub_issue_write",
+    ),
 }
 
 GITHUB_OAUTH_BINARY = "{env:HOME}/.local/bin/github-mcp-server"
@@ -221,7 +281,39 @@ REQUIRED_DENY_POLICIES: dict[str, dict[str, tuple[str, ...]]] = {
             for tool in GITHUB_CODE_REVIEWER_DENY_TOOLS
         ),
     },
+    # #576 (MADR-0036): the approved ordered GITHUB_OAUTH tool denies, one
+    # shared table driving the per-agent required-deny posture and the
+    # pattern-drift exemption (only the designated agent's keys are exempt).
+    "GITHUB_OAUTH": {
+        agent: tuple(f"GITHUB_OAUTH_{tool}" for tool in tools)
+        for agent, tools in GITHUB_OAUTH_DENY_TOOLS.items()
+    },
 }
+
+# #576 (MADR-0036): the three governed GitHub namespace wildcard rules that
+# must follow `GITHUB_*` in every agent file that carries both (regardless of
+# the GITHUB_* value — a misplaced line would reopen a governed namespace).
+GITHUB_ORDER_GOVERNED_KEYS = (
+    "GITHUB_OAUTH_*",
+    "GITHUB_CODE_REVIEWER_*",
+    "GITHUB_SECURITY_*",
+)
+
+# #576 (MADR-0036): representative tool IDs resolved by last-match-wins over
+# all four GitHub namespaces per agent. Per-agent GITHUB_OAUTH deny tools are
+# added to these probes so every required tool deny is resolution-checked.
+GITHUB_RESOLUTION_PROBES = (
+    "GITHUB_issue_read",
+    "GITHUB_issue_write",
+    "GITHUB_OAUTH_issue_read",
+    "GITHUB_OAUTH_issue_write",
+    "GITHUB_OAUTH_merge_pull_request",
+    "GITHUB_OAUTH_add_issue_comment",
+    "GITHUB_CODE_REVIEWER_issue_read",
+    "GITHUB_CODE_REVIEWER_pull_request_review_write",
+    "GITHUB_CODE_REVIEWER_issue_write",
+    "GITHUB_SECURITY_list_secret_scanning_alerts",
+)
 
 
 def _fixture_string_list(
@@ -387,6 +479,31 @@ def load_reviewer_inventory(
     ):
         return None
     return raw
+
+
+def check_github_oauth_deny_inventory(
+    inventory: dict[str, object] | None, failures: list[str]
+) -> None:
+    """Bind every GITHUB_OAUTH deny tool name to the pinned v2.2.0 inventory (#576)."""
+    if inventory is None:
+        return
+    tools = inventory.get("tools")
+    if not isinstance(tools, list):
+        return
+    known = {tool for tool in tools if isinstance(tool, str)}
+    rel = (
+        Path("harness")
+        / "config-validation"
+        / GITHUB_CODE_REVIEWER_REVIEW_INVENTORY
+    )
+    for agent, denies in GITHUB_OAUTH_DENY_TOOLS.items():
+        unknown = [tool for tool in denies if tool not in known]
+        if unknown:
+            failures.append(
+                f"{rel}: GITHUB_OAUTH deny tool(s) for {agent} not present in "
+                f"the pinned v2.2.0 tool inventory: {', '.join(unknown)} "
+                f"(#576 fail-closed inventory binding)"
+            )
 
 
 def namespace_key_re(prefix: str) -> re.Pattern[str]:
@@ -667,6 +784,9 @@ def check_global_baseline(root: Path, failures: list[str]) -> None:
     # non-review write tool, bound to the committed inventory fixture.
     inventory = load_reviewer_inventory(root, failures)
     check_github_code_reviewer_server(mcp, rel, failures, inventory)
+    # #576 (MADR-0036): every GITHUB_OAUTH deny tool name must exist in the
+    # pinned v2.2.0 tool inventory (a typo fails closed).
+    check_github_oauth_deny_inventory(inventory, failures)
     # #510: the OpenRouter server key is the /mcps display name AND the tool
     # namespace — a lowercase revert silently stops matching the deny baseline.
     if "OPENROUTER" not in mcp:
@@ -923,31 +1043,110 @@ def check_required_denies(
         if key not in positions:
             failures.append(
                 f"{rel}: missing required tool-level deny '{key}' "
-                f"(every non-review write tool of the reviewer surface must "
-                f"be denied explicitly, #526/#528)"
+                f"(required ordered tool-level deny; #526/#528/#576)"
             )
             continue
         index, value = positions[key]
         if value != "deny":
             failures.append(
-                f"{rel}: '{key}' must be 'deny' (#526/#528 — every non-review "
-                f"write tool of the reviewer surface is denied); found '{value}'"
+                f"{rel}: '{key}' must be 'deny' (required tool-level deny; "
+                f"#526/#528/#576); found '{value}'"
             )
             continue
         if allow_pos is None or index < allow_pos:
             failures.append(
                 f"{rel}: '{key}' must appear after '{allow_key}: allow' "
-                f"(fail-closed order, last-match-wins; #526/#528)"
+                f"(fail-closed order, last-match-wins; #526/#528/#576)"
             )
             continue
         if index < previous:
             failures.append(
                 f"{rel}: required deny order violated at '{key}' — the "
-                f"{len(required)} non-review write denies must appear in the "
-                f"order {', '.join(required)} (#526/#528)"
+                f"{len(required)} denies must appear in the order "
+                f"{', '.join(required)} (#526/#528/#576)"
             )
             continue
         previous = index
+
+
+def check_github_rule_order(agent: Path, rel: Path, failures: list[str]) -> None:
+    """Governed GitHub namespace rules follow GITHUB_* in file order (#576)."""
+    sequence = agent_rule_sequence(agent, ANY_RULE_RE)
+    github_positions = [
+        index for index, (key, _value) in enumerate(sequence) if key == "GITHUB_*"
+    ]
+    if not github_positions:
+        return
+    github_index = github_positions[-1]
+    for key in GITHUB_ORDER_GOVERNED_KEYS:
+        positions = [
+            index for index, (rule_key, _value) in enumerate(sequence) if rule_key == key
+        ]
+        if positions and positions[-1] < github_index:
+            failures.append(
+                f"{rel}: '{key}' must appear after 'GITHUB_*' "
+                f"(last-match-wins order, #576, MADR-0036)"
+            )
+
+
+def _glob_matches(pattern: str, tool_id: str) -> bool:
+    """Match one OpenCode permission pattern (``*`` wildcard) against a tool ID."""
+    regex = re.escape(pattern).replace(r"\*", ".*")
+    return re.fullmatch(regex, tool_id) is not None
+
+
+def resolve_github_permission(
+    sequence: list[tuple[str, str]], tool_id: str
+) -> str | None:
+    """Resolve a GitHub tool ID by last-match-wins over an agent's ordered rules."""
+    resolved: str | None = None
+    for key, value in sequence:
+        if _glob_matches(key, tool_id):
+            resolved = value
+    return resolved
+
+
+def expected_github_permission(agent_name: str, tool_id: str) -> str:
+    """Expected resolved permission of a representative GitHub tool ID (#576)."""
+    if tool_id.startswith("GITHUB_CODE_REVIEWER_"):
+        if agent_name != "code-reviewer.md":
+            return "deny"
+        tool = tool_id.removeprefix("GITHUB_CODE_REVIEWER_")
+        return "deny" if tool in GITHUB_CODE_REVIEWER_DENY_SET else "allow"
+    if tool_id.startswith("GITHUB_SECURITY_"):
+        return "allow" if agent_name == "cyber-security.md" else "deny"
+    if tool_id.startswith("GITHUB_OAUTH_"):
+        if (
+            agent_name
+            not in NAMESPACE_POLICIES["GITHUB_OAUTH"]["allow_agents"]
+        ):
+            return "deny"
+        tool = tool_id.removeprefix("GITHUB_OAUTH_")
+        return (
+            "deny"
+            if tool in GITHUB_OAUTH_DENY_TOOLS.get(agent_name, ())
+            else "allow"
+        )
+    if tool_id.startswith("GITHUB_"):
+        return "allow" if agent_name in GITHUB_ALLOW_AGENT_FILES else "deny"
+    raise ValueError(f"not a GitHub tool ID: {tool_id}")
+
+
+def check_github_resolution(agent: Path, rel: Path, failures: list[str]) -> None:
+    """Resolve representative tool IDs per agent over all four GitHub namespaces."""
+    sequence = agent_rule_sequence(agent, ANY_RULE_RE)
+    probes = list(GITHUB_RESOLUTION_PROBES)
+    for tool in GITHUB_OAUTH_DENY_TOOLS.get(agent.name, ()):
+        probes.append(f"GITHUB_OAUTH_{tool}")
+    for tool_id in dict.fromkeys(probes):
+        expected = expected_github_permission(agent.name, tool_id)
+        resolved = resolve_github_permission(sequence, tool_id)
+        if resolved != expected:
+            failures.append(
+                f"{rel}: resolved permission for '{tool_id}' must be "
+                f"'{expected}' (last-match-wins over the GitHub rules, #576); "
+                f"got '{resolved}'"
+            )
 
 
 def check_agent_specs(root: Path, failures: list[str]) -> None:
@@ -961,6 +1160,8 @@ def check_agent_specs(root: Path, failures: list[str]) -> None:
         rel = agent.relative_to(root)
         text = agent.read_text(encoding="utf-8")
         has_front_matter = bool(FRONT_MATTER_RE.match(text))
+        check_github_rule_order(agent, rel, failures)
+        check_github_resolution(agent, rel, failures)
         for namespace, policy in NAMESPACE_POLICIES.items():
             rules = agent_rules(agent, namespace_key_re(namespace))
             if not rules and not has_front_matter:
@@ -1012,32 +1213,6 @@ def check_agent_specs(root: Path, failures: list[str]) -> None:
                     required_denies,
                     failures,
                 )
-            # #573 (MADR-0035 C6): in the five files that allow GITHUB_*, the
-            # GITHUB_OAUTH_* rule must follow GITHUB_* (last-match-wins).
-            if namespace == "GITHUB_OAUTH":
-                sequence = agent_rule_sequence(agent, ANY_RULE_RE)
-                github_positions = [
-                    index
-                    for index, (key, _value) in enumerate(sequence)
-                    if key == "GITHUB_*"
-                ]
-                oauth_positions = [
-                    index
-                    for index, (key, _value) in enumerate(sequence)
-                    if key == "GITHUB_OAUTH_*"
-                ]
-                if github_positions and oauth_positions:
-                    github_index = github_positions[-1]
-                    oauth_index = oauth_positions[-1]
-                    if (
-                        sequence[github_index][1] == "allow"
-                        and oauth_index < github_index
-                    ):
-                        failures.append(
-                            f"{rel}: 'GITHUB_OAUTH_*' must appear after "
-                            f"'GITHUB_*' (last-match-wins order, #573, "
-                            f"MADR-0035 C6)"
-                        )
             for key in rules:
                 if (
                     key not in policy["keys"]
@@ -1081,8 +1256,10 @@ def main(argv: list[str]) -> int:
         f"OPENROUTER_* is @architect/@coach-only and GITHUB_CODE_REVIEWER_* "
         f"is @code-reviewer-only (#365, MADR-0008; formal-review-only surface "
         f"with the 15 ordered deny/exclude tools, bound v2.2.0 fixture and "
-        f"flags pinned per #526/#528), GITHUB_OAUTH_* is @architect-only "
-        f"(#573, MADR-0035; rule order after GITHUB_*, exact argv and "
+        f"flags pinned per #526/#528), GITHUB_OAUTH_* is allowed to the five "
+        f"GITHUB_* agents (#573/MADR-0035, #576/MADR-0036; governed rule order "
+        f"after GITHUB_*, ordered per-agent tool denies bound to the pinned "
+        f"v2.2.0 inventory, last-match-wins resolution, exact argv and "
         f"empty-override environment pinned, four-server command/environment "
         f"fixture); the GITHUB_ACTIONS and GITHUB_PROJECTS namespaces retired "
         f"with their servers (MADR-0022, #401 / #400)"
