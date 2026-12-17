@@ -266,6 +266,12 @@ def _text_findings(text: str) -> list[str]:
             "hidden managed-issue marker missing — the drift issue is "
             "located deterministically by this body marker (MADR-0026 C8)"
         )
+    if "sort_by(.number)" not in text:
+        findings.append(
+            "tracking-issue lookup must sort by the .number path expression "
+            "(sort_by(.number) missing) — a bare jq identifier fails silently "
+            "and spawns duplicate drift issues (MADR-0026 C8)"
+        )
     for label in DRIFT_LABELS:
         if label not in text:
             findings.append(
