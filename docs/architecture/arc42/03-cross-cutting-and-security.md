@@ -103,6 +103,8 @@ The HOME SCRUM Team is a single PO (@fpittelo) leading AI agents. Every collabor
 - **Cyber-Security → DevOps:** STRIDE threat models + guardrail specifications are delivered to `@devops` as implementable CI requirements (gates, not prose).
 - **Code-Reviewer ↔ DevOps:** every review verifies CVE & secret gate results (CI evidence); gate gaps are coordinated with `@devops`.
 
+**Single-owner board transitions (MADR-0013 clarification, #550):** a genuine formal `REQUEST_CHANGES` returns the issue `status::review` → `status::in-progress` under the **PR author alone** — the same issue in the same sprint, as a continuation of the existing dispatch. Rework consumes the sprint's **WIP=1** slot (no new `status::ready`, no second dispatch), `@code-reviewer` records the decision and never writes labels, a return to `status::review` requires a `main` target **and** green current-head CI, and the merge requires a formal `APPROVE` covering the current head. The five-state taxonomy and the `@scrum-master`-only `status::done`+close ownership are unchanged; the canonical table is `github-scrum-board` §2 — `home-governance` §6 and the agent specs match it.
+
 #### PO Gate Inventory (closed list — everything else is autonomous)
 
 - **(a) Release approvals** — **one explicit approval per release before tagging `vX.Y.Z` on `main`** (MADR-0017; codifies the former "please, full promotion" practice — the approval now gates the tag, not promotion PRs).
