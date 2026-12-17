@@ -51,7 +51,7 @@
         "z-ai/glm-5.3-flash": { "name": "GLM 5.3 Flash" },
         "anthropic/claude-sonnet-5.5": { "name": "Claude Sonnet 5.5" },
         "mistralai/mistral-large-4-0": { "name": "Mistral Large 4.0" },
-        "moonshotai/kimi-k3.1-pro": { "name": "Kimi K3.1 Pro" },
+        "z-ai/glm-5.4": { "name": "GLM 5.4" },
         "typesafe/jev-router": { "name": "Jev Router" }
       }
     }
