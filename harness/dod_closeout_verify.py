@@ -16,8 +16,10 @@ machine-derivable DoD facts and posts/updates ONE line on the linked issue:
      a bounded window; a not-yet-published status renders ``pending`` and is
      never a failure (AC5, MADR-0028);
   4. formal APPROVE by login ``devfpittelo`` AND id ``327061373`` (identity
-     parity with ``harness/probes/verify-github-identities.py``, #423) and
-     distinct from the PR author (AC6);
+     parity with ``harness/probes/verify-github-identities.py``, #423),
+     distinct from the PR author, and covering the FINAL PR head
+     (``review.commit_id == pr.head.sha``, #548) — never the squash/trunk
+     SHA, which by design differs from the head (AC6);
   5. issue<->PR traceability — the linked issue derived from GitHub's native
      closing-issue linkage only; zero or >1 candidates are unknown (AC7).
 
@@ -206,16 +208,26 @@ def evaluate_dv_fact(status_payload: object) -> tuple[str, str]:
 
 
 def evaluate_review_fact(
-    reviews: object, pr_author_id: int | None
+    reviews: object, pr_author_id: int | None, pr_head_sha: str | None
 ) -> tuple[str, str]:
     """Fact 4: formal APPROVE by login AND id parity (AC6, #423 precedent —
-    no login-only checks) with a reviewer distinct from the PR author.
+    no login-only checks), a reviewer distinct from the PR author, and
+    ``review.commit_id`` equal to the FINAL ``pr.head.sha`` (#548).
 
-    Any other shape (self-approval, drifted identity, no approval) is
-    determinably ``unmet``; an unreadable review list or a missing PR author
-    renders unknown, never green (AC4).
+    The parity target is the PR head, never the squash/trunk SHA: a squash
+    merge intentionally creates a different commit, so an approval on the
+    head stays green when the merge SHA differs. Any other shape (approval
+    only on an older head, self-approval, drifted identity, no approval,
+    missing commit_id) is determinably ``unmet``; an unreadable review list,
+    a missing PR author or a missing/invalid PR head renders unknown, never
+    green (AC4).
     """
-    if not isinstance(reviews, list) or pr_author_id is None:
+    if (
+        not isinstance(reviews, list)
+        or pr_author_id is None
+        or not isinstance(pr_head_sha, str)
+        or not pr_head_sha
+    ):
         return (UNKNOWN, UNKNOWN)
     for review in reviews:
         if not isinstance(review, dict) or review.get("state") != "APPROVED":
@@ -225,6 +237,7 @@ def evaluate_review_fact(
             user.get("login") == REVIEWER_LOGIN
             and user.get("id") == REVIEWER_ID
             and user.get("id") != pr_author_id
+            and review.get("commit_id") == pr_head_sha
         ):
             return (GREEN, GREEN)
     return (RED, UNMET)
@@ -345,6 +358,10 @@ def evaluate_once(repo: str, sha: str, pushed_count: int | None) -> Evaluation:
         if pr is not None
         else None
     )
+    # The FINAL PR head (#548): the parity target for fact 4. A missing or
+    # malformed head object renders None, which fact 4 treats as unknown.
+    head = pr.get("head") if pr is not None else None
+    review_head_sha = head.get("sha") if isinstance(head, dict) else None
 
     evaluation.facts = {
         "squash": evaluate_squash_fact(pr, sha, pushed_count, parent_count),
@@ -353,7 +370,9 @@ def evaluate_once(repo: str, sha: str, pushed_count: int | None) -> Evaluation:
         ),
         "dv": evaluate_dv_fact(status),
         "review": evaluate_review_fact(
-            reviews, (pr.get("user") or {}).get("id") if pr else None
+            reviews,
+            (pr.get("user") or {}).get("id") if pr else None,
+            review_head_sha,
         ),
         "traceability": evaluate_traceability_fact(issue_number, pr),
     }

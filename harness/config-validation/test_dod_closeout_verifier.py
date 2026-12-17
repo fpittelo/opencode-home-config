@@ -16,7 +16,9 @@ tri-state fact semantics with negative fixtures:
     ignored, even when still in progress (AC4);
   * the APPROVE fact requires login AND id parity with the identity probe
     (``harness/probes/verify-github-identities.py``, #423) and a reviewer
-    distinct from the PR author (AC6);
+    distinct from the PR author (AC6), covering the FINAL PR head
+    (``review.commit_id == pr.head.sha``, #548) — never the squash/trunk
+    SHA, which differs from the head by design;
   * the comment body carries machine-derived values only (AC8) and states
     the report-only contract (AC10).
 
@@ -42,6 +44,11 @@ sys.modules.setdefault("dod_closeout_verify", MODULE)
 _spec.loader.exec_module(MODULE)
 
 SHA = "0123456789abcdef0123456789abcdef01234567"
+# The final PR head an approval must cover (#548). Deliberately different from
+# SHA: SHA is the SQUASH merge commit, which never equals the PR head — the
+# normal approval-on-bec4ad0 / squash-38bbcd5 pattern must stay green.
+PR_HEAD = "bec4ad0112233445566778899aabbccddeeff001"
+OLDER_HEAD = "0ffee0d112233445566778899aabbccddeeff002"
 
 
 def graphql_payload(total: int, numbers: list[int]) -> dict:
@@ -291,48 +298,166 @@ class DvFactTest(unittest.TestCase):
 class ReviewFactTest(unittest.TestCase):
     """AC6: login AND id parity (#423) and author != PR author."""
 
-    def approval(self, login: str, user_id: int) -> dict:
-        return {"state": "APPROVED", "user": {"login": login, "id": user_id}}
+    def approval(
+        self, login: str, user_id: int, commit_id: str | None = PR_HEAD
+    ) -> dict:
+        review = {"state": "APPROVED", "user": {"login": login, "id": user_id}}
+        if commit_id is not None:
+            review["commit_id"] = commit_id
+        return review
 
     def test_genuine_reviewer_approval_is_green(self) -> None:
         reviews = [self.approval(MODULE.REVIEWER_LOGIN, MODULE.REVIEWER_ID)]
         self.assertEqual(
-            MODULE.evaluate_review_fact(reviews, 3135901), ("green", "green")
+            MODULE.evaluate_review_fact(reviews, 3135901, PR_HEAD),
+            ("green", "green"),
         )
 
     def test_login_only_match_is_unmet(self) -> None:
         # The #423 defect class: a login-only check passes a drifted id.
         reviews = [self.approval(MODULE.REVIEWER_LOGIN, 999999999)]
-        self.assertEqual(MODULE.evaluate_review_fact(reviews, 3135901), ("red", "unmet"))
+        self.assertEqual(
+            MODULE.evaluate_review_fact(reviews, 3135901, PR_HEAD),
+            ("red", "unmet"),
+        )
 
     def test_id_only_match_is_unmet(self) -> None:
         reviews = [self.approval("fpittelo", MODULE.REVIEWER_ID)]
-        self.assertEqual(MODULE.evaluate_review_fact(reviews, 3135901), ("red", "unmet"))
+        self.assertEqual(
+            MODULE.evaluate_review_fact(reviews, 3135901, PR_HEAD),
+            ("red", "unmet"),
+        )
 
     def test_self_approval_is_unmet(self) -> None:
         # The reviewer identity IS the PR author identity.
         reviews = [self.approval(MODULE.REVIEWER_LOGIN, MODULE.REVIEWER_ID)]
         self.assertEqual(
-            MODULE.evaluate_review_fact(reviews, MODULE.REVIEWER_ID), ("red", "unmet")
+            MODULE.evaluate_review_fact(reviews, MODULE.REVIEWER_ID, PR_HEAD),
+            ("red", "unmet"),
         )
 
     def test_owner_self_approval_is_unmet(self) -> None:
         reviews = [self.approval("fpittelo", 3135901)]
-        self.assertEqual(MODULE.evaluate_review_fact(reviews, 3135901), ("red", "unmet"))
+        self.assertEqual(
+            MODULE.evaluate_review_fact(reviews, 3135901, PR_HEAD),
+            ("red", "unmet"),
+        )
 
     def test_no_reviews_is_unmet(self) -> None:
-        self.assertEqual(MODULE.evaluate_review_fact([], 3135901), ("red", "unmet"))
+        self.assertEqual(
+            MODULE.evaluate_review_fact([], 3135901, PR_HEAD), ("red", "unmet")
+        )
 
     def test_request_changes_only_is_unmet(self) -> None:
-        reviews = [{"state": "CHANGES_REQUESTED", "user": {"login": "devfpittelo", "id": 327061373}}]
-        self.assertEqual(MODULE.evaluate_review_fact(reviews, 3135901), ("red", "unmet"))
+        reviews = [
+            {
+                "state": "CHANGES_REQUESTED",
+                "user": {"login": "devfpittelo", "id": 327061373},
+                "commit_id": PR_HEAD,
+            }
+        ]
+        self.assertEqual(
+            MODULE.evaluate_review_fact(reviews, 3135901, PR_HEAD),
+            ("red", "unmet"),
+        )
 
     def test_missing_reviews_payload_is_unknown(self) -> None:
-        self.assertEqual(MODULE.evaluate_review_fact(None, 3135901), ("unknown", "unknown"))
+        self.assertEqual(
+            MODULE.evaluate_review_fact(None, 3135901, PR_HEAD),
+            ("unknown", "unknown"),
+        )
 
     def test_missing_pr_author_is_unknown_never_green(self) -> None:
         reviews = [self.approval(MODULE.REVIEWER_LOGIN, MODULE.REVIEWER_ID)]
-        self.assertEqual(MODULE.evaluate_review_fact(reviews, None), ("unknown", "unknown"))
+        self.assertEqual(
+            MODULE.evaluate_review_fact(reviews, None, PR_HEAD),
+            ("unknown", "unknown"),
+        )
+
+
+class HeadParityTest(unittest.TestCase):
+    """AC2 (#548): a genuine approval is green only on the FINAL PR head.
+
+    The verdict compares ``review.commit_id`` with the final ``pr.head.sha``
+    — never with the squash/trunk SHA, which by design differs from the head.
+    """
+
+    def approval(
+        self, commit_id: str | None, user_id: int = MODULE.REVIEWER_ID
+    ) -> dict:
+        review = {
+            "state": "APPROVED",
+            "user": {"login": MODULE.REVIEWER_LOGIN, "id": user_id},
+        }
+        if commit_id is not None:
+            review["commit_id"] = commit_id
+        return review
+
+    def test_approval_on_final_head_is_green_despite_different_squash_sha(
+        self,
+    ) -> None:
+        # The normal pattern: approval on bec4ad0, squash merge commit 38bbcd5
+        # (SHA here). The differing merge SHA must never break the verdict.
+        self.assertNotEqual(PR_HEAD, SHA)
+        reviews = [self.approval(PR_HEAD)]
+        self.assertEqual(
+            MODULE.evaluate_review_fact(reviews, 3135901, PR_HEAD),
+            ("green", "green"),
+        )
+
+    def test_approval_only_on_an_older_head_is_unmet(self) -> None:
+        reviews = [self.approval(OLDER_HEAD)]
+        self.assertEqual(
+            MODULE.evaluate_review_fact(reviews, 3135901, PR_HEAD),
+            ("red", "unmet"),
+        )
+
+    def test_current_head_approval_wins_over_an_older_approval(self) -> None:
+        reviews = [self.approval(OLDER_HEAD), self.approval(PR_HEAD)]
+        self.assertEqual(
+            MODULE.evaluate_review_fact(reviews, 3135901, PR_HEAD),
+            ("green", "green"),
+        )
+
+    def test_approval_without_a_commit_id_is_unmet_never_green(self) -> None:
+        # An unverifiable approval cannot satisfy the parity requirement.
+        reviews = [self.approval(None)]
+        self.assertEqual(
+            MODULE.evaluate_review_fact(reviews, 3135901, PR_HEAD),
+            ("red", "unmet"),
+        )
+
+    def test_missing_pr_head_is_unknown_never_green(self) -> None:
+        reviews = [self.approval(PR_HEAD)]
+        self.assertEqual(
+            MODULE.evaluate_review_fact(reviews, 3135901, None),
+            ("unknown", "unknown"),
+        )
+
+    def test_empty_pr_head_is_unknown_never_green(self) -> None:
+        reviews = [self.approval(PR_HEAD)]
+        self.assertEqual(
+            MODULE.evaluate_review_fact(reviews, 3135901, ""),
+            ("unknown", "unknown"),
+        )
+
+    def test_non_string_pr_head_is_unknown_never_green(self) -> None:
+        reviews = [self.approval(PR_HEAD)]
+        self.assertEqual(
+            MODULE.evaluate_review_fact(reviews, 3135901, 12345),  # type: ignore[arg-type]
+            ("unknown", "unknown"),
+        )
+
+    def test_matching_head_with_drifted_identity_stays_unmet(self) -> None:
+        # Both conditions are mandatory (AND): id parity on the final head.
+        reviews = [
+            self.approval(PR_HEAD, user_id=999999999),
+            self.approval(OLDER_HEAD),
+        ]
+        self.assertEqual(
+            MODULE.evaluate_review_fact(reviews, 3135901, PR_HEAD),
+            ("red", "unmet"),
+        )
 
 
 class TraceabilityFactTest(unittest.TestCase):
