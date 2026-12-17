@@ -1,7 +1,7 @@
 ---
 description: "Developer — Rust & Python Senior Engineer (dual-stack)"
 mode: subagent
-model: "openrouter/deepseek/deepseek-v4.1-flash-1017"
+model: "openrouter/deepseek/deepseek-v4.1-flash-1214"
 temperature: 0.2
 permission:
   # 340: bash inherits the root permission.bash baseline (opencode.jsonc) —

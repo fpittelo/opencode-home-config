@@ -80,3 +80,20 @@ Unchanged (out of scope): `@scrum-master` on `glm-5.3-flash` (the #304 remediati
 ## Addendum (2026-12-08)
 
 **Review-tier assignment superseded for `@code-reviewer` (P3 of #513, PO-approved 2026-12-08).** `@code-reviewer` moves from `z-ai/glm-5.3-flash` to `anthropic/claude-sonnet-5.5` (#515). Rationale (#513 F1): the quality gatekeeper ran the fleet's lowest-capability model (intelligence index <36, absent from the coding rankings); sonnet-5.5 brings II 55 / Design Arena code ELO 1414 at low absolute cost given review volume. The accepted decision text above is unaltered. Still in force: the review-tier framing for `@architect` and `@devops` (MADR-0031 later superseded the `@architect` row), the `@developer` DeepSeek snapshot and the `@cyber-security` MiniMax assignment recorded above. `z-ai/glm-5.3-flash` stays in the roster — three agents continue to use it (@coach, @devops, @scrum-master).
+
+## Addendum (2026-12-17)
+
+**`@developer` and `@cyber-security` assignments superseded — both move to `deepseek/deepseek-v4.1-flash-1214` (#559, PO directive for Sprint 52).** The accepted decision text above is unaltered. Both affected assignment rows of this MADR are superseded:
+
+| Agent | Before (this MADR / live until #559) | After (2026-12-17) |
+| :--- | :--- | :--- |
+| `@developer` | `deepseek/deepseek-v4.1-flash-1017` | `deepseek/deepseek-v4.1-flash-1214` |
+| `@cyber-security` | `minimax/minimax-m3.1-flash` | `deepseek/deepseek-v4.1-flash-1214` |
+
+**Catalog evidence (OpenRouter read-only catalog, queried 2026-12-17, no billed inference):** `deepseek/deepseek-v4.1-flash-1214` exists (canonical slug `deepseek/deepseek-v4.1-flash-20261214`, December 14 snapshot), `expiration_date: null` (unexpired), `context_length` 1,048,576, and its `supported_parameters` include `tools`, `parallel_tool_calls`, `structured_outputs`, `strict_tool_schemas` and `response_format` — every capability the two roles require. Reasoning is optional (default enabled, default effort `high`, efforts `max`/`high`/`low`/`none`). No cost or quality superiority claim is made; this is a directed snapshot migration.
+
+**Model-list change (atomic with the two assignments):** `deepseek/deepseek-v4.1-flash-1214` replaces `deepseek/deepseek-v4.1-flash-1017` in the `opencode.jsonc` OpenRouter `provider.models` map, displayed as `DeepSeek V4.1 Flash 1214`. The two now-orphaned entries are pruned in the same change: `deepseek/deepseek-v4.1-flash-1017` (orphaned by the `@developer` flip) and `minimax/minimax-m3.1-flash` (orphaned by the `@cyber-security` flip). Both were re-checked immediately before pruning — no other `agents/*.md` referenced either model, so every OpenRouter agent assignment resolves to a catalog entry. MADR-0025/MADR-0031 orphan-prune precedent.
+
+**Unchanged (out of scope):** every other agent assignment (`@architect` on `moonshotai/kimi-k3.1-pro`, `@code-reviewer` on `anthropic/claude-sonnet-5.5`, `@devops`/`@scrum-master`/`@coach` on `z-ai/glm-5.3-flash`), both agents' `temperature`, permissions and prompt bodies, root `model`/`small_model`/`default_agent`, all provider settings and API-key references, and the separate EPFL-AI provider model `deepseek-ai/DeepSeek-V4.1-Flash-1017` (MADR-0034). The MiniMax cost flag recorded above no longer applies to any assignment.
+
+**Supersession:** the `@developer` and `@cyber-security` **assignment rows** of this MADR (index-annotated; this MADR keeps `Status: accepted`). Still in force: the review-tier framing for `@devops`, and `z-ai/glm-5.3-flash` stays in the roster for three agents.
