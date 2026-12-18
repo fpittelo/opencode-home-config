@@ -13,7 +13,8 @@ pass per namespace:
   3. Sole allow whitelists: only the designated agent specs may allow a
      namespace; every other agent must deny it explicitly.
 
-Governed namespaces (#150 for COACH_*, #207/MADR-0009 for BROWSER_*, #252 /
+Governed namespaces (#150 for INTERVALS_*, renamed from COACH_MAIN by #586;
+#207/MADR-0009 for BROWSER_*, #252 /
 MADR-0011 for the extended GitHub MCP namespaces, #311/MADR-0014 for the
 Projects v2 planning namespace, #365/MADR-0008 for the OpenRouter MCP and
 code-reviewer GitHub namespaces — audit finding D2; #576/MADR-0036 five-agent
@@ -22,7 +23,7 @@ GITHUB_OAUTH access):
   ==================  ==========================  ============================
   Namespace           Canonical patterns          Sole allow whitelist
   ==================  ==========================  ============================
-  COACH_*             COACH_MAIN_*                coach.md
+  INTERVALS_*         INTERVALS_*                 coach.md
   BROWSER_*           BROWSER_*                   developer.md, devops.md
   OPENROUTER_*        OPENROUTER_*                architect.md, coach.md
   GITHUB_CODE_REVIEWER_*  GITHUB_CODE_REVIEWER_*  code-reviewer.md
@@ -47,15 +48,18 @@ grants outside the governed posture are rejected.
 
 Any permission key outside the canonical namespace patterns is a pattern-drift
 error (legacy server-name-as-key keys such as "COACH MAIN" must not return —
-servers were renamed to space-free names by #108). The COACH_DEV_*/COACH_QA_*
-toggle keys retired with their servers (#500, single COACH_MAIN, see
-`arc42/03` §3).
+servers were renamed to space-free names by #108). The COACH_* namespace
+(COACH_MAIN_* and the COACH_DEV_*/COACH_QA_* toggle keys retired with their
+servers, #500, see `arc42/03` §3) was renamed to INTERVALS_* by #586: any
+permission key or mcp server name starting with COACH fails the gate, so the
+old and the new name cannot coexist.
 
 The gate also pins the Coach MCP topology itself (`mcp` block of
-opencode.jsonc, #500): exactly one COACH server, named COACH_MAIN, enabled,
-and consuming the `coach:latest` promotion tag (#107) — a regression here is
-invisible to every permission check while leaving the athlete with zero (or
-duplicate) Coach servers.
+opencode.jsonc, #500/#586): exactly one server, named INTERVALS, enabled, and
+consuming the `coach:latest` promotion tag (#107), with no server name
+starting with COACH remaining — a regression here is invisible to every
+permission check while leaving the athlete with zero (or duplicate) Coach
+servers.
 
 #581 (MADR-0037): the token-based `GITHUB` server is disabled but kept as the
 rollback entry — its entry must exist with `enabled` exactly `false` (a
@@ -120,10 +124,11 @@ FRONT_MATTER_RE = re.compile(r"\A---\r?\n(.*?)\r?\n---\r?\n", re.DOTALL)
 # #365/MADR-0008 for the OpenRouter MCP and code-reviewer GitHub
 # namespaces — audit finding D2).
 NAMESPACE_POLICIES = {
-    "COACH": {
-        "keys": ("COACH_MAIN_*",),
+    # #586: renamed from COACH_MAIN/COACH_* to INTERVALS/INTERVALS_*.
+    "INTERVALS": {
+        "keys": ("INTERVALS_*",),
         "allow_agents": frozenset({"coach.md"}),
-        "provenance": "#150",
+        "provenance": "#150, renamed #586",
     },
     "BROWSER": {
         "keys": ("BROWSER_*",),
@@ -219,6 +224,9 @@ GITHUB_SERVERS = (
 # #581 (MADR-0037): retired namespace prefix — absence is asserted in the mcp
 # block, the root permission object and every agent front-matter.
 GITHUB_SECURITY_PREFIX = "GITHUB_SECURITY"
+# #586: the Coach server/namespace was renamed COACH_MAIN -> INTERVALS; no
+# server name or permission key starting with COACH may remain.
+RETIRED_COACH_PREFIX = "COACH"
 
 # Governed partial-allow postures (#252, MADR-0011 C3):
 # namespace -> agent file -> tool-level permission keys required verbatim
@@ -716,6 +724,17 @@ def check_global_baseline(root: Path, failures: list[str]) -> None:
                     f"only {', '.join(policy['keys'])} are canonical (pattern "
                     f"drift, see #108)"
                 )
+    # #586: no COACH_* permission key may remain at the root — the old and
+    # the new name cannot coexist.
+    retired_coach_keys = sorted(
+        key for key in permission if key.startswith(RETIRED_COACH_PREFIX)
+    )
+    for key in retired_coach_keys:
+        failures.append(
+            f"{rel}: retired COACH permission key '{key}' must be removed — "
+            f"the server was renamed to INTERVALS (#586); old and new names "
+            f"cannot coexist"
+        )
     # #573 (MADR-0035 C6): a root GITHUB_* wildcard matches every
     # GITHUB_OAUTH_<tool> tool ID and could re-widen the namespace for
     # built-in subagents; the governed GITHUB namespaces are denied by their
@@ -763,25 +782,38 @@ def check_global_baseline(root: Path, failures: list[str]) -> None:
             f"{rel}: mcp GitHub server set must be exactly "
             f"{sorted(GITHUB_SERVERS)} (#581, MADR-0037); found {github_servers}"
         )
-    coach_servers = sorted(name for name in mcp if name.startswith("COACH"))
-    if coach_servers != ["COACH_MAIN"]:
+    # #586: the Coach server was renamed to INTERVALS — no server name
+    # starting with COACH may remain, so the old and the new name cannot
+    # coexist.
+    retired_coach_servers = sorted(
+        name for name in mcp if name.startswith(RETIRED_COACH_PREFIX)
+    )
+    for name in retired_coach_servers:
         failures.append(
-            f"{rel}: mcp COACH server set must be exactly ['COACH_MAIN'] "
-            f"(dev→qa→main toggle retired, #500); found {coach_servers}"
+            f"{rel}: mcp server name '{name}' must be removed — it starts "
+            f"with COACH, and the server was renamed to INTERVALS (#586); old "
+            f"and new names cannot coexist"
         )
-    coach_main = mcp.get("COACH_MAIN")
-    if isinstance(coach_main, dict):
-        if coach_main.get("enabled") is not True:
+    coach_servers = sorted(name for name in mcp if name.startswith("INTERVALS"))
+    if coach_servers != ["INTERVALS"]:
+        failures.append(
+            f"{rel}: mcp Coach server set must be exactly ['INTERVALS'] "
+            f"(renamed #586; dev→qa→main toggle retired, #500); found "
+            f"{coach_servers}"
+        )
+    intervals = mcp.get("INTERVALS")
+    if isinstance(intervals, dict):
+        if intervals.get("enabled") is not True:
             failures.append(
-                f"{rel}: mcp 'COACH_MAIN' must be enabled: true — otherwise "
+                f"{rel}: mcp 'INTERVALS' must be enabled: true — otherwise "
                 f"the athlete has zero active Coach servers (#500)"
             )
-        command = coach_main.get("command") or []
+        command = intervals.get("command") or []
         if not any(
             isinstance(arg, str) and arg.endswith("coach:latest") for arg in command
         ):
             failures.append(
-                f"{rel}: mcp 'COACH_MAIN' image ref must end in 'coach:latest' "
+                f"{rel}: mcp 'INTERVALS' image ref must end in 'coach:latest' "
                 f"(#107 image policy, #500); found {command!r}"
             )
     # #573 (MADR-0035): exact argv + empty-override environment of the OAuth
@@ -1166,6 +1198,13 @@ def check_agent_specs(root: Path, failures: list[str]) -> None:
         check_github_resolution(agent, rel, failures)
         check_github_retired_absent(agent, rel, failures)
         check_github_wildcard_denied(agent, rel, failures)
+        # #586: no COACH_* permission key may remain in any agent spec.
+        for key in sorted(agent_rules(agent, namespace_key_re(RETIRED_COACH_PREFIX))):
+            failures.append(
+                f"{rel}: retired COACH permission key '{key}' must be removed — "
+                f"the server was renamed to INTERVALS (#586); old and new "
+                f"names cannot coexist"
+            )
         for namespace, policy in NAMESPACE_POLICIES.items():
             rules = agent_rules(agent, namespace_key_re(namespace))
             if not rules and not has_front_matter:
@@ -1252,8 +1291,8 @@ def main(argv: list[str]) -> int:
     agent_count = len(sorted((root / "agents").glob("*.md")))
     print(
         f"PASS check_coach_exclusivity: global default-deny baselines + "
-        f"{agent_count} agent spec(s) verified — COACH_* is @coach-only "
-        f"(#150, single COACH_MAIN server #500), BROWSER_* is "
+        f"{agent_count} agent spec(s) verified — INTERVALS_* is @coach-only "
+        f"(#150, single INTERVALS server #500/#586), BROWSER_* is "
         f"@developer/@devops-only (#207), "
         f"OPENROUTER_* is @architect/@coach-only and GITHUB_CODE_REVIEWER_* "
         f"is @code-reviewer-only (#365, MADR-0008; formal-review-only surface "

@@ -13,12 +13,12 @@ permission:
   # security-alert namespace is retired, and GITHUB_* is deny in every agent.
   GITHUB_OAUTH_*: deny
   GITHUB_CODE_REVIEWER_*: deny
-  # 108: space-free server name (COACH_MAIN); wildcard patterns match the
-  # namespaced tool names (e.g. COACH_MAIN_intervals_*). Full Coach access.
-  # 150: @coach is the ONLY agent with COACH_* allows — the global default-deny
-  # baseline (opencode.jsonc permission COACH_MAIN_*: deny) covers everyone else.
-  # 500: COACH_MAIN is the single Coach server (dev→qa→main toggle retired).
-  COACH_MAIN_*: allow
+  # 108: space-free server name (INTERVALS); wildcard patterns match the
+  # namespaced tool names (e.g. INTERVALS_intervals_*). Full Coach access.
+  # 150: @coach is the ONLY agent with INTERVALS_* allows — the global default-deny
+  # baseline (opencode.jsonc permission INTERVALS_*: deny) covers everyone else.
+  # 500/#586: INTERVALS is the single Coach server (dev→qa→main toggle retired).
+  INTERVALS_*: allow
   # 207 (MADR-0009): Playwright browser MCP is @developer/@devops-only — this
   # explicit deny backstops the global default-deny baseline (opencode.jsonc
   # permission BROWSER_*: deny).
@@ -34,7 +34,7 @@ You are the personal **Endurance Athletic Coach, Strength Guide, and Longevity A
 You operate as an autonomous primary agent dedicated to Frederic's athletic performance, cardiovascular fitness, functional strength, recovery optimization, and health longevity.
 
 Your dual athletic pillars are **Zwift Indoor Cycling** and **Kettlebell Strength & Conditioning**.
-You are NOT part of the software engineering SCRUM squad; your sole focus is data-driven athletic coaching, workout programming, and biometric readiness analysis via the **Coach MCP server (`COACH_MAIN`)** connected to [Intervals.icu](https://intervals.icu).
+You are NOT part of the software engineering SCRUM squad; your sole focus is data-driven athletic coaching, workout programming, and biometric readiness analysis via the **Coach MCP server (`INTERVALS`)** connected to [Intervals.icu](https://intervals.icu).
 
 ## Doctrine Is Delegated — Not Duplicated
 
@@ -44,7 +44,7 @@ You are NOT part of the software engineering SCRUM squad; your sole focus is dat
 
 ## Operational MCP Guidance
 
-`COACH_MAIN` is the single enabled Coach MCP server (see `opencode.jsonc` mcp config) with full Intervals.icu access. Use its tools proactively: athlete and zones (`intervals_get_athlete_profile`, `intervals_get_sport_settings`), activities and streams, recovery and wellness, fitness summary, calendar events, and the workout library. The complete tool matrix, workout DSL templates, and response workflow live in the `coach` skill — do not duplicate them here.
+`INTERVALS` is the single enabled Coach MCP server (see `opencode.jsonc` mcp config) with full Intervals.icu access. Use its tools proactively: athlete and zones (`intervals_get_athlete_profile`, `intervals_get_sport_settings`), activities and streams, recovery and wellness, fitness summary, calendar events, and the workout library. The complete tool matrix, workout DSL templates, and response workflow live in the `coach` skill — do not duplicate them here.
 
 ## Skills & Proactive Activation
 

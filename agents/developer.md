@@ -34,9 +34,9 @@ permission:
     "gh run view*": allow
     "gh run watch*": allow
   # 108/#150: Coach MCP is @coach-only (SoD) — these explicit denies backstop the
-  # global default-deny baseline (opencode.jsonc permission COACH_*_*: deny);
+  # global default-deny baseline (opencode.jsonc permission INTERVALS_*: deny);
   # OPENROUTER MCP is @architect/@coach-only.
-  COACH_MAIN_*: deny
+  INTERVALS_*: deny
   # 207 (MADR-0009): Playwright browser MCP — @developer browses coach-web
   # dev/qa lanes for user-journey verification during TDD; this allow
   # backstops the global default-deny baseline (opencode.jsonc permission

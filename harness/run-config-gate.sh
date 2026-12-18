@@ -88,7 +88,7 @@ python3 harness/config-validation/check_agent_frontmatter.py . || fail "check_ag
 # gate 9 namespace-exclusivity permission invariant (#150 AC1-AC3, #207 AC3 /
 # MADR-0009, #365/MADR-0008, #573/MADR-0035, #576/MADR-0036, #581/MADR-0037):
 # global default-deny baselines in opencode.jsonc, explicit per-agent
-# restatement in agents/, and the sole allow whitelists (COACH_*, BROWSER_*,
+# restatement in agents/, and the sole allow whitelists (INTERVALS_*, BROWSER_*,
 # OPENROUTER_*, GITHUB_CODE_REVIEWER_*, GITHUB_OAUTH_*); GITHUB_OAUTH_* is
 # allowed to five agents with ordered tool denies bound to the pinned v2.2.0
 # inventory, governed rule order (GITHUB_OAUTH_*, GITHUB_CODE_REVIEWER_*)
