@@ -10,8 +10,11 @@ governed MCP namespace — global default-deny baseline in opencode.jsonc,
 explicit per-agent restatement in agents/*.md, and "allow" reserved to the
 designated whitelist agents:
 
-  COACH_*           key COACH_MAIN_*, allow only coach.md (#150 AC1-AC3;
-                    the COACH_DEV_*/COACH_QA_* toggle keys retired, #500)
+  INTERVALS_*       key INTERVALS_*, allow only coach.md (#150 AC1-AC3;
+                    renamed from COACH_MAIN by #586 — the single INTERVALS
+                    server on coach:latest and no COACH server name or
+                    permission key may remain; the COACH_DEV_*/COACH_QA_*
+                    toggle keys retired, #500)
   BROWSER_*         key BROWSER_*, allow only developer.md + devops.md
                     (#207 AC3, MADR-0009)
   openrouter_*      key OPENROUTER_*, allow only architect.md + coach.md
@@ -97,8 +100,9 @@ COACH_AGENT = REPO_ROOT / "agents" / "coach.md"
 
 # Namespace under test -> (canonical permission keys, whitelist agent files).
 NAMESPACE_CASES = {
-    "COACH": (
-        ("COACH_MAIN_*",),
+    # #586: renamed from COACH_MAIN/COACH_* to INTERVALS/INTERVALS_*.
+    "INTERVALS": (
+        ("INTERVALS_*",),
         ("coach.md",),
     ),
     "BROWSER": (
@@ -334,7 +338,7 @@ def valid_agent_rules(name: str) -> dict[str, str]:
 
 
 def valid_mcp() -> dict[str, object]:
-    """Canonical MCP topology: COACH_MAIN, disabled GITHUB rollback entry,
+    """Canonical MCP topology: INTERVALS, disabled GITHUB rollback entry,
     reviewer, GITHUB_OAUTH, OpenRouter (#581/MADR-0037: GITHUB_SECURITY retired)."""
     return {
         "GITHUB": {
@@ -348,7 +352,8 @@ def valid_mcp() -> dict[str, object]:
             },
             "enabled": False,
         },
-        "COACH_MAIN": {
+        # #586: the Coach server renamed COACH_MAIN -> INTERVALS.
+        "INTERVALS": {
             "type": "local",
             "command": [
                 "podman",
@@ -652,30 +657,44 @@ class NamespaceExclusivityTests(GateTestCase):
 
 
 class RetiredCoachToggleTests(GateTestCase):
-    """#500: the retired COACH_DEV_*/COACH_QA_* keys are pattern drift."""
+    """#500/#586: the retired COACH_* keys are rejected alongside INTERVALS_*."""
 
     def test_retired_keys_rejected_at_root_and_agent_layers(self) -> None:
-        for key in ("COACH_DEV_*", "COACH_QA_*"):
+        for key in ("COACH_DEV_*", "COACH_QA_*", "COACH_MAIN_*"):
             with self.subTest(layer="root", key=key):
                 permission = valid_permission()
                 permission[key] = "deny"
                 proc = run_checker(build_repo(permission, {}))
-                self.assert_gate_fails(proc, key, "unexpected")
+                self.assert_gate_fails(proc, key, "retired")
             with self.subTest(layer="agent", key=key):
                 rules = valid_agent_rules("coach")
                 rules[key] = "allow"
                 proc = run_checker(build_repo(valid_permission(), {"coach": rules}))
-                self.assert_gate_fails(proc, "coach.md", key)
+                self.assert_gate_fails(proc, "coach.md", key, "retired")
 
 
 class CoachServerTopologyTests(GateTestCase):
-    """#500: the mcp COACH server set is exactly one enabled COACH_MAIN."""
+    """#500/#586: the mcp Coach server set is exactly one enabled INTERVALS."""
 
     def test_extra_coach_server_fails(self) -> None:
         mcp = valid_mcp()
-        mcp["COACH_DEV"] = dict(mcp["COACH_MAIN"])  # type: ignore[arg-type]
+        mcp["INTERVALS_DEV"] = dict(mcp["INTERVALS"])  # type: ignore[arg-type]
         proc = run_checker(build_repo(valid_permission(), {}, mcp=mcp))
-        self.assert_gate_fails(proc, "mcp COACH server set", "COACH_DEV")
+        self.assert_gate_fails(proc, "mcp Coach server set", "INTERVALS_DEV")
+
+    def test_old_coach_server_key_alongside_intervals_fails(self) -> None:
+        mcp = valid_mcp()
+        mcp["COACH_MAIN"] = dict(mcp["INTERVALS"])  # type: ignore[arg-type]
+        proc = run_checker(build_repo(valid_permission(), {}, mcp=mcp))
+        self.assert_gate_fails(proc, "COACH_MAIN", "COACH", "cannot coexist")
+
+    def test_coach_server_renamed_back_fails(self) -> None:
+        mcp = valid_mcp()
+        mcp["COACH_MAIN"] = mcp.pop("INTERVALS")
+        proc = run_checker(build_repo(valid_permission(), {}, mcp=mcp))
+        self.assert_gate_fails(
+            proc, "COACH_MAIN", "mcp Coach server set", "INTERVALS"
+        )
 
     def test_coach_main_posture_wrong_fails(self) -> None:
         for mutation, fragment in (
@@ -684,7 +703,7 @@ class CoachServerTopologyTests(GateTestCase):
         ):
             with self.subTest(mutation=mutation):
                 mcp = valid_mcp()
-                server = mcp["COACH_MAIN"]
+                server = mcp["INTERVALS"]
                 assert isinstance(server, dict)
                 if mutation == "disabled":
                     server["enabled"] = False
@@ -1654,7 +1673,7 @@ class CoachDoctrineSsotTest(unittest.TestCase):
             "Work Intervals",
             "Recovery / Rest Periods",
             "Wind-down / Cool-down",
-            "COACH_MAIN",
+            "INTERVALS",
         ):
             with self.subTest(fragment=fragment):
                 self.assertIn(fragment, text)

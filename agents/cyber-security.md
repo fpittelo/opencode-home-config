@@ -44,9 +44,9 @@ permission:
   # re-homed on the pinned gh CLI); the security-alert namespace is retired
   # by #581/MADR-0037 (gate 9 asserts its absence by prefix).
   # 108/#150: Coach MCP is @coach-only (SoD) — these explicit denies backstop the
-  # global default-deny baseline (opencode.jsonc permission COACH_*_*: deny);
+  # global default-deny baseline (opencode.jsonc permission INTERVALS_*: deny);
   # OPENROUTER MCP is @architect/@coach-only.
-  COACH_MAIN_*: deny
+  INTERVALS_*: deny
   # 207 (MADR-0009): Playwright browser MCP is @developer/@devops-only — this
   # explicit deny backstops the global default-deny baseline (opencode.jsonc
   # permission BROWSER_*: deny).

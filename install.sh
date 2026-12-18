@@ -184,7 +184,7 @@ echo "✅  @playwright/mcp ${PLAYWRIGHT_MCP_VERSION} verified (registry tarball 
 #    verified. MADR-0024 D2's `--pull=missing` is the run-time spelling of this
 #    policy (opencode.jsonc MCP commands, #417); `podman pull` spells the same
 #    policy `--policy=missing` (podman 5.7.0 rejects `--pull`).
-#    #500: COACH_MAIN is the single canonical COACH server (the #83/#107
+#    #500: INTERVALS is the single canonical COACH server (the #83/#107
 #    dev→qa→main toggle retired), so exactly one image is pre-pulled.
 CONTAINER_RUNTIME="podman"
 if ! command -v "$CONTAINER_RUNTIME" >/dev/null 2>&1; then
