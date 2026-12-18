@@ -88,7 +88,7 @@ INVENTORY: tuple[Mapping[str, str], ...] = (
     },
     {
         "tool": "podman",
-        "invoked_where": "opencode.jsonc mcp.COACH_* command[0]; install.sh pre-pull",
+        "invoked_where": "opencode.jsonc mcp.INTERVALS command[0]; install.sh pre-pull",
         "guard": GUARD_COMMAND_V,
         "guard_var": "CONTAINER_RUNTIME",
     },
