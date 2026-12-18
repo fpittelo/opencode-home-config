@@ -7,7 +7,8 @@ author) while every identity read still reported success, silently voiding the
 Tier B approval boundary. This probe makes that drift detectable and
 fail-closed.
 
-For every GitHub MCP namespace it reads the token from the **environment
+For each checked GitHub credential (the owner personal access token and the
+``GITHUB_CODE_REVIEWER`` server) it reads the token from the **environment
 variable named in ``ENV_VARS``** (never from argv, never echoed) and asserts
 ``GET /user`` returns the expected **login AND id** — a login-only check passes
 broken states, so the id is the assertion that matters.
@@ -47,18 +48,21 @@ from pathlib import Path
 OWNER = ("fpittelo", 3135901)
 REVIEWER = ("devfpittelo", 327061373)
 
+# #581 (MADR-0037): the probe checks the owner personal access token (used by
+# the `gh` CLI and the disabled GITHUB rollback entry) and the reviewer server;
+# it no longer names the disabled token-based server or the retired
+# security-alert namespace.
 EXPECTED_IDENTITIES: dict[str, tuple[str, int]] = {
-    "GITHUB": OWNER,
+    "GITHUB_PERSONAL_ACCESS_TOKEN": OWNER,
     "GITHUB_CODE_REVIEWER": REVIEWER,
-    "GITHUB_SECURITY": OWNER,
 }
 
-# Namespace -> environment variable holding its token (opencode.jsonc "mcp"
-# block: GITHUB_SECURITY reuses the primary GITHUB token).
+# Checked identity -> environment variable holding its token (opencode.jsonc
+# "mcp" block: the owner PAT is exported for the gh CLI and the disabled
+# rollback entry; the reviewer server carries its own token).
 ENV_VARS: dict[str, str] = {
-    "GITHUB": "GITHUB_PERSONAL_ACCESS_TOKEN",
+    "GITHUB_PERSONAL_ACCESS_TOKEN": "GITHUB_PERSONAL_ACCESS_TOKEN",
     "GITHUB_CODE_REVIEWER": "GITHUB_TOKEN_CODE_REVIEWER",
-    "GITHUB_SECURITY": "GITHUB_PERSONAL_ACCESS_TOKEN",
 }
 
 DEFAULT_API_BASE_URL = "https://api.github.com"

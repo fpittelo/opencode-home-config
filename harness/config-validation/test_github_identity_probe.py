@@ -155,16 +155,22 @@ class ProbeTestCase(unittest.TestCase):
 
 
 class ExpectedIdentitiesPass(ProbeTestCase):
-    def test_all_namespaces_pass_against_expected_identities(self) -> None:
+    def test_all_identities_pass_against_expected_identities(self) -> None:
         server = self.fake_github()
         result = self.run_probe(self.passing_env(server, REVIEWER_TOKEN))
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-        self.assertIn(f"GITHUB: {OWNER_LOGIN}/{OWNER_ID} PASS", result.stdout)
+        self.assertIn(
+            f"GITHUB_PERSONAL_ACCESS_TOKEN: {OWNER_LOGIN}/{OWNER_ID} PASS",
+            result.stdout,
+        )
         self.assertIn(
             f"GITHUB_CODE_REVIEWER: {REVIEWER_LOGIN}/{REVIEWER_ID} PASS", result.stdout
         )
-        self.assertIn(f"GITHUB_SECURITY: {OWNER_LOGIN}/{OWNER_ID} PASS", result.stdout)
-        self.assertIn("SUMMARY: 3/3 namespaces PASS", result.stdout)
+        # #581 (MADR-0037): the retired security namespace and the disabled
+        # GITHUB server are no longer probe rows.
+        self.assertNotIn("GITHUB_SECURITY", result.stdout)
+        self.assertNotIn(f"GITHUB: {OWNER_LOGIN}", result.stdout)
+        self.assertIn("SUMMARY: 2/2 namespaces PASS", result.stdout)
 
 
 class FailClosed(ProbeTestCase):
@@ -176,7 +182,7 @@ class FailClosed(ProbeTestCase):
         self.assertIn(
             f"GITHUB_CODE_REVIEWER: {OWNER_LOGIN}/{OWNER_ID} FAIL", result.stdout
         )
-        self.assertIn("SUMMARY: 2/3 namespaces PASS", result.stdout)
+        self.assertIn("SUMMARY: 1/2 namespaces PASS", result.stdout)
 
     def test_wrong_id_with_the_right_login_fails(self) -> None:
         """Asserting the id, not merely the login, is the #423 fix."""
@@ -199,6 +205,16 @@ class FailClosed(ProbeTestCase):
         result = self.run_probe(env)
         self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertIn("GITHUB_CODE_REVIEWER: TOKEN MISSING", result.stdout)
+
+    def test_missing_owner_pat_fails_closed(self) -> None:
+        server = self.fake_github()
+        env = self.passing_env(server, REVIEWER_TOKEN)
+        del env["GITHUB_PERSONAL_ACCESS_TOKEN"]
+        result = self.run_probe(env)
+        self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn(
+            "GITHUB_PERSONAL_ACCESS_TOKEN: TOKEN MISSING", result.stdout
+        )
 
     def test_non_loopback_endpoint_override_is_refused(self) -> None:
         server = self.fake_github()
@@ -250,15 +266,20 @@ class SingleSourceAndDocsParity(unittest.TestCase):
     def test_expected_map_is_single_sourced_and_matches_the_admin_guide(self) -> None:
         expected = self.load_probe().EXPECTED_IDENTITIES
         self.assertEqual(
-            set(expected), {"GITHUB", "GITHUB_CODE_REVIEWER", "GITHUB_SECURITY"}
+            set(expected), {"GITHUB_PERSONAL_ACCESS_TOKEN", "GITHUB_CODE_REVIEWER"}
         )
         self.assertEqual(
             expected["GITHUB_CODE_REVIEWER"], (REVIEWER_LOGIN, REVIEWER_ID)
         )
-        self.assertEqual(expected["GITHUB"], expected["GITHUB_SECURITY"])
-        self.assertEqual(expected["GITHUB"], (OWNER_LOGIN, OWNER_ID))
+        self.assertEqual(
+            expected["GITHUB_PERSONAL_ACCESS_TOKEN"], (OWNER_LOGIN, OWNER_ID)
+        )
 
         source = PROBE.read_text(encoding="utf-8")
+        # #581 (MADR-0037): the probe no longer names the disabled GITHUB
+        # server or the retired security namespace.
+        self.assertNotIn('"GITHUB"', source)
+        self.assertNotIn("GITHUB_SECURITY", source)
         guide_lines = GUIDE.read_text(encoding="utf-8").splitlines()
         for namespace, (login, user_id) in expected.items():
             with self.subTest(namespace=namespace):

@@ -20,17 +20,6 @@
         "GITHUB_PERSONAL_ACCESS_TOKEN": "{env:GITHUB_TOKEN_CODE_REVIEWER}"
       }
     },
-    "GITHUB_SECURITY": {
-      "command": [
-        "{env:HOME}/.local/bin/github-mcp-server",
-        "stdio",
-        "--toolsets=code_security,secret_protection,dependabot",
-        "--read-only"
-      ],
-      "environment": {
-        "GITHUB_PERSONAL_ACCESS_TOKEN": "{env:GITHUB_PERSONAL_ACCESS_TOKEN}"
-      }
-    },
     "GITHUB_OAUTH": {
       "command": [
         "{env:HOME}/.local/bin/github-mcp-server",

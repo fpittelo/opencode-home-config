@@ -18,10 +18,13 @@ permission:
   # last-position agent allow would widen it). Root block = single source of
   # truth; re-statement is now the defect (MADR-0004 five-file mirroring
   # superseded by root inheritance per #340; enforced by Gate 16).
-  GITHUB_*: allow
-  # #573 (MADR-0035) / #576 (MADR-0036): GITHUB_OAUTH is allowed to the five
-  # GITHUB_* agents; written AFTER GITHUB_* (last-match-wins). Ordered tool
-  # denies follow the allow — account-wide grant bounded by the approved table.
+  GITHUB_*: deny
+  # #573 (MADR-0035) / #576 (MADR-0036) / #581 (MADR-0037): the token-based
+  # GITHUB server is disabled (enabled: false, rollback entry; full revert of
+  # #581 is the rollback) and GITHUB_* is deny in every agent. GITHUB_OAUTH is
+  # allowed to the five agents; written AFTER GITHUB_* (last-match-wins).
+  # Ordered tool denies follow the allow — account-wide grant bounded by the
+  # approved table.
   GITHUB_OAUTH_*: allow
   GITHUB_OAUTH_merge_pull_request: deny
   GITHUB_OAUTH_create_pull_request: deny
@@ -38,10 +41,8 @@ permission:
   GITHUB_OAUTH_sub_issue_write: deny
   GITHUB_CODE_REVIEWER_*: deny
   # MADR-0022 (#401): the GITHUB_ACTIONS MCP namespace is retired (CI triage
-  # re-homed on the pinned gh CLI). @cyber-security holds GITHUB_SECURITY_*
-  # exclusively (C2; the server itself runs --read-only and raw secret
-  # payloads must be redacted before recording in issue/PR threads).
-  GITHUB_SECURITY_*: allow
+  # re-homed on the pinned gh CLI); the security-alert namespace is retired
+  # by #581/MADR-0037 (gate 9 asserts its absence by prefix).
   # 108/#150: Coach MCP is @coach-only (SoD) — these explicit denies backstop the
   # global default-deny baseline (opencode.jsonc permission COACH_*_*: deny);
   # OPENROUTER MCP is @architect/@coach-only.
