@@ -63,8 +63,28 @@ GUARD_CLASSES = frozenset(
 INVENTORY: tuple[Mapping[str, str], ...] = (
     {
         "tool": "github-mcp-server",
-        "invoked_where": "opencode.jsonc mcp.GITHUB* command[0] (3 servers)",
+        "invoked_where": "opencode.jsonc mcp.GITHUB* command[0] (3 servers); installed by install-github-mcp.sh for install.sh and the weekly timer",
         "guard": GUARD_PROVISIONED,
+    },
+    {
+        "tool": "gh",
+        "invoked_where": "install-github-mcp.sh build-attestation verification (gh attestation verify)",
+        "guard": GUARD_COMMAND_V,
+    },
+    {
+        "tool": "unshare",
+        "invoked_where": "install-github-mcp.sh network isolation for the pre-activation tool-list check",
+        "guard": GUARD_COMMAND_V,
+    },
+    {
+        "tool": "flock",
+        "invoked_where": "install-github-mcp.sh run lock (timer vs manual)",
+        "guard": GUARD_COMMAND_V,
+    },
+    {
+        "tool": "python3",
+        "invoked_where": "install-github-mcp.sh release metadata parsing + isolated tool-list check",
+        "guard": GUARD_COMMAND_V,
     },
     {
         "tool": "npx",
@@ -94,7 +114,7 @@ INVENTORY: tuple[Mapping[str, str], ...] = (
     },
     {
         "tool": "awk",
-        "invoked_where": "install.sh checksums parsing + legacy rc-block removal",
+        "invoked_where": "install.sh legacy rc-block removal + install-github-mcp.sh checksums parsing",
         "guard": GUARD_COREUTILS,
     },
     {
@@ -109,7 +129,7 @@ INVENTORY: tuple[Mapping[str, str], ...] = (
     },
     {
         "tool": "curl",
-        "invoked_where": "install.sh pinned binary/registry downloads (3 call sites)",
+        "invoked_where": "install.sh registry/check downloads + install-github-mcp.sh release metadata and asset downloads",
         "guard": GUARD_COREUTILS,
     },
     {
@@ -139,7 +159,7 @@ INVENTORY: tuple[Mapping[str, str], ...] = (
     },
     {
         "tool": "mktemp",
-        "invoked_where": "install.sh temp workspace + scratch files",
+        "invoked_where": "install.sh and install-github-mcp.sh temporary workspaces",
         "guard": GUARD_COREUTILS,
     },
     {
@@ -154,7 +174,7 @@ INVENTORY: tuple[Mapping[str, str], ...] = (
     },
     {
         "tool": "sha256sum",
-        "invoked_where": "install.sh artifact SHA256 verification (2 call sites)",
+        "invoked_where": "install.sh herdr verification + install-github-mcp.sh release tarball checksum verification",
         "guard": GUARD_COREUTILS,
     },
     {
@@ -164,7 +184,7 @@ INVENTORY: tuple[Mapping[str, str], ...] = (
     },
     {
         "tool": "tar",
-        "invoked_where": "install.sh github-mcp-server archive extraction",
+        "invoked_where": "install-github-mcp.sh release archive extraction (after checksum and attestation)",
         "guard": GUARD_COREUTILS,
     },
     {
@@ -255,6 +275,13 @@ def check_inventory(root: Path, inventory: Sequence[Mapping[str, str]]) -> list[
     except OSError as exc:
         findings.append(f"{install.name}: unreadable ({exc})")
         return findings
+    installer = root / "install-github-mcp.sh"
+    if installer.is_file():
+        try:
+            lines = [*lines, *_code_lines(installer.read_text(encoding="utf-8"))]
+        except OSError as exc:
+            findings.append(f"{installer.name}: unreadable ({exc})")
+            return findings
 
     declared = {item.get("tool"): item for item in inventory}
 

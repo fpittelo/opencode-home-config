@@ -57,21 +57,28 @@ PODMAN_LOG_NAME = "podman-calls.log"
 GUARD_PATH_TOOLS = (
     "bash",
     "cat",
+    "chmod",
     "dirname",
+    "flock",
     "grep",
+    "head",
     "ln",
     "mkdir",
     "mktemp",
     "node",
     "npx",
+    "python3",
     "rm",
     "sed",
+    "sha256sum",
+    "tar",
+    "uname",
 )
 
 # Pinned-artifact values from install.sh the stubs must satisfy so the
 # sandboxed runs take the "already installed / verified" skip paths instead
 # of touching the network.
-GITHUB_MCP_VERSION = "2.2.0"
+GITHUB_MCP_VERSION = "2.4.1"
 HERDR_VERSION = "0.9.5"
 PLAYWRIGHT_MCP_DIGEST = "oNcl+Ae2/IAjhfPeP46BfIkSakfmprY+aOtkv5MjrQ4lPav4/yNtPhL0iq8SlIM90oApWgBDUxaNKvktazUKOg=="
 
@@ -189,9 +196,11 @@ def _install_stubs(
         )
     stub(
         "curl",
-        '#!/bin/sh\nout=""\nwhile [ $# -gt 0 ]; do\n'
-        '  case "$1" in -o) out="$2"; shift 2;; *) shift;; esac\ndone\n'
-        ': > "$out"\n',
+        '#!/bin/sh\nout=""\nurl=""\nwhile [ $# -gt 0 ]; do\n'
+        '  case "$1" in -o) out="$2"; shift 2;; *) url="$1"; shift;; esac\ndone\n'
+        'case "$url" in\n'
+        f'  */releases/latest) printf \'{{"tag_name":"v{GITHUB_MCP_VERSION}","draft":false,"prerelease":false}}\\n\' > "$out" ;;\n'
+        '  *) : > "$out" ;;\nesac\n',
     )
     stub(
         "openssl",
@@ -977,6 +986,50 @@ class TestContainerRuntimeGuard(unittest.TestCase):
                 "the pre-pull must use the guarded runtime token and the "
                 "missing-policy (AC3)",
             )
+
+
+class TestTimerInstallation(unittest.TestCase):
+    """#592 AC4: install.sh installs the narrow weekly systemd user timer."""
+
+    def test_install_sh_installs_narrow_weekly_user_timer(self) -> None:
+        import tempfile
+
+        with tempfile.TemporaryDirectory() as tmp:
+            fake_home = _make_fake_home(Path(tmp))
+            result = run_install(fake_home)
+            self.assertEqual(
+                result.returncode, 0, f"install.sh failed: {result.stderr}"
+            )
+            unit_dir = fake_home / ".config" / "systemd" / "user"
+            service = unit_dir / "opencode-github-mcp-installer.service"
+            timer = unit_dir / "opencode-github-mcp-installer.timer"
+            self.assertTrue(service.is_file(), "timer service unit must be installed")
+            self.assertTrue(timer.is_file(), "timer unit must be installed")
+            service_text = service.read_text(encoding="utf-8")
+            timer_text = timer.read_text(encoding="utf-8")
+            exec_lines = [
+                line
+                for line in service_text.splitlines()
+                if line.startswith("ExecStart=")
+            ]
+            self.assertEqual(len(exec_lines), 1, service_text)
+            self.assertTrue(
+                exec_lines[0].endswith("/install-github-mcp.sh"),
+                "the timer must run only the narrow installer",
+            )
+            self.assertIn("OnCalendar=weekly", timer_text)
+            self.assertIn("Persistent=true", timer_text)
+            for text in (service_text, timer_text):
+                for forbidden in (
+                    "Environment",
+                    "secrets",
+                    "profiles.sh",
+                    "opencode.jsonc",
+                    "restart",
+                    "systemctl",
+                    "install.sh",
+                ):
+                    self.assertNotIn(forbidden, text)
 
 
 class TestGitIdentityGuard(unittest.TestCase):

@@ -340,7 +340,7 @@ class TestFileExclusion(FixtureTestCase):
 
     def test_test_file_plus_doc_only_passes(self) -> None:
         proc = gate(
-            ("harness/config-validation/test_pin_consistency.py", "x\n"),
+            ("harness/config-validation/test_install_github_mcp.py", "x\n"),
             ("docs/adr/0027-example.md", "adr\n"),
         )
         self.assert_pass(proc)

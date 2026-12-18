@@ -8,7 +8,7 @@ name: CI Pipeline
 # validation, install.sh syntax, agent/skill presence, the real-repo
 # invariant checkers (namespace exclusivity #150/#207, front-matter, BROWSER
 # launch flags, bash tiers, gitleaks allowlist, external prerequisites,
-# installed posture, pin freshness, install pin consistency) and the native
+# installed posture, github-mcp installer invariants) and the native
 # docs validators (links, MADR schema, mermaid syntax). Two-tier split (#479):
 # the checker regression suites are Tier B and run in deep-validation.yml.
 # Only genuinely CI-only steps remain inline: the diff-scoped

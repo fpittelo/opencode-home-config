@@ -23,7 +23,7 @@ The suite carries negative fixtures for every invariant plus the real-repo
 positive control (#142 A1 pattern). Per #481 AC11 it is wired into the
 per-push Tier A gate (gate 17 of ``run-config-gate.sh``) — a suite executed
 by no gate is advisory only — so the suite IS the direct check
-(``test_pin_consistency.py`` precedent, < 1 s).
+(the config-gate checker-suite precedent, < 1 s).
 
 Run:
     python3 harness/config-validation/test_check_dod_closeout_workflow.py

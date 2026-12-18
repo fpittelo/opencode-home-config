@@ -36,18 +36,21 @@ permission:
   # disabled (rollback entry), the security-alert namespace retired.
   GITHUB_OAUTH_*: deny
   GITHUB_CODE_REVIEWER_*: allow
-  # #526/#528 (MADR-0022 addenda 2026-12-13 / 2026-12-17): the reviewer
-  # `issues` toolset is read-for-ACs only and the whole non-review write
-  # surface of the pinned v2.2.0 four-toolset reviewer server (15 tools) is
+  # #526/#528 (MADR-0022 addenda 2026-12-13 / 2026-12-17) / #592 (MADR-0038):
+  # the reviewer `issues` toolset is read-for-ACs only and the whole
+  # non-review write surface of the four-toolset reviewer server (16 tools,
+  # measured from the v2.4.1 binary; update_issue_status added in 2.4.1) is
   # denied AFTER the namespace allow above (last-match-wins — a deny placed
-  # before the allow would be overridden). Exactly these 15 names, in this
+  # before the allow would be overridden). Exactly these 16 names, in this
   # order, are the gate-9 SSOT that also drives the reviewer command's single
-  # `--exclude-tools=<same 15>` process layer in opencode.jsonc (two
-  # independent layers). Both formal review-write tools remain allowed. The
-  # evidence is v2.2.0-only (upstream v2.3.0 release statements are
-  # release-note-derived, no binary measured); any pin bump, feature flag
-  # (especially pull_request_artifacts), flag change, toolset add/remove or
-  # upstream composition change is a re-enumeration reopen trigger. No
+  # `--exclude-tools=<same 16>` process layer in opencode.jsonc (two
+  # independent layers), asserted equal to the committed classification table
+  # (github-mcp-tool-classification.json). Both formal review-write tools
+  # remain allowed (28 advertised after excludes, 44 without). A release that
+  # changes the tool list is held back by install-github-mcp.sh until a
+  # reviewed PR updates the inventory and the classification. Any feature
+  # flag (especially pull_request_artifacts), flag change, toolset add/remove
+  # or upstream composition change is a re-enumeration reopen trigger. No
   # `--read-only` on the server: it would strip the mandatory PR review tools
   # this role exists for.
   GITHUB_CODE_REVIEWER_issue_write: deny
@@ -65,6 +68,7 @@ permission:
   GITHUB_CODE_REVIEWER_create_branch: deny
   GITHUB_CODE_REVIEWER_create_repository: deny
   GITHUB_CODE_REVIEWER_fork_repository: deny
+  GITHUB_CODE_REVIEWER_update_issue_status: deny
   # MADR-0022 (#401): the GITHUB_ACTIONS MCP namespace is retired (CI triage
   # re-homed on the pinned gh CLI); the security-alert namespace is retired
   # by #581/MADR-0037 (gate 9 asserts its absence by prefix).

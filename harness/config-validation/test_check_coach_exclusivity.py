@@ -27,8 +27,8 @@ designated whitelist agents:
                     developer.md, devops.md, scrum-master.md (#573/MADR-0035,
                     five-agent access #576/MADR-0036 — OAuth server; rule
                     order after GITHUB_* for both governed GitHub namespaces,
-                    ordered per-agent tool denies bound to the pinned v2.2.0
-                    inventory, last-match-wins resolution, exact argv and
+                    ordered per-agent tool denies bound to the committed inventory
+                    and classification table (v2.4.1 baseline), last-match-wins resolution, exact argv and
                     empty-override environment pinned)
 
 #581 (MADR-0037) step 2: GITHUB stays present with enabled: false as the
@@ -63,7 +63,7 @@ Option 1, #563, MADR-0022 addendum 2026-12-17): the server exists enabled,
 launches ``github-mcp-server``, carries exactly one ``--toolsets=`` whose SET
 equals {context, repos, pull_requests, issues} (a reordered CSV passes; a
 dropped ``issues`` fails), carries exactly one ``--exclude-tools=`` whose SET
-equals the 15-name non-review write deny set (set equality; reorder passes,
+equals the 16-name non-review write deny set (set equality; reorder passes,
 missing/extra/duplicate/typo fails by set AND by effect), carries none of
 ``--features``, ``--read-only`` or ``--lockdown-mode``, and exactly fifteen
 ordered tool denies exist ONLY in code-reviewer.md, after the
@@ -130,7 +130,7 @@ NAMESPACE_CASES = {
     ),
 }
 
-# #576 (MADR-0036): approved ordered GITHUB_OAUTH tool deny table (2 / 11 / 13).
+# #576 (MADR-0036) / #592 (MADR-0038): ordered GITHUB_OAUTH tool deny table (2 / 11 / 14).
 GITHUB_OAUTH_DENY_TOOLS = {
     "architect": (
         "create_repository",
@@ -171,6 +171,7 @@ GITHUB_OAUTH_DENY_TOOLS = {
         "fork_repository",
         "issue_write",
         "sub_issue_write",
+        "update_issue_status",
     ),
 }
 GITHUB_OAUTH_DENY_KEYS = {
@@ -209,7 +210,7 @@ GITHUB_SERVERS_FIXTURE_REL = (
 PARTIAL_ALLOW_CASES = {}
 
 # #526/#528 (MADR-0022 addenda 2026-12-13 / 2026-12-17): the reviewer server
-# exposes exactly these four toolsets, with one 15-name --exclude-tools process
+# exposes exactly these four toolsets, with one 16-name --exclude-tools process
 # layer mirroring the ordered permission denies.
 REVIEWER_TOOLSETS = ("context", "repos", "pull_requests", "issues")
 REVIEWER_REVIEW_WRITE_TOOLS = (
@@ -233,6 +234,7 @@ REVIEWER_DENY_TOOLS = (
     "create_branch",
     "create_repository",
     "fork_repository",
+    "update_issue_status",
 )
 REVIEWER_DENY_KEYS = tuple(
     f"GITHUB_CODE_REVIEWER_{tool}" for tool in REVIEWER_DENY_TOOLS
@@ -244,8 +246,8 @@ REVIEWER_COMMAND = (
     "--toolsets=context,repos,pull_requests,issues",
     REVIEWER_EXCLUDE_ARG,
 )
-# v2.2.0 tool-name-only inventory (43 tools = 26 read + 2 review-write + 15
-# non-review write). No schema/description snapshots.
+# v2.4.1-measured tool-name-only inventory (44 tools = 26 read + 2
+# review-write + 16 non-review write). No schema/description snapshots.
 REVIEWER_TOOLS = (
     "add_comment_to_pending_review",
     "add_issue_comment",
@@ -288,10 +290,30 @@ REVIEWER_TOOLS = (
     "sub_issue_write",
     "ui_get",
     "update_issue_comment",
+    "update_issue_status",
     "update_pull_request",
     "update_pull_request_branch",
 )
 REVIEWER_INVENTORY_REL = Path("harness") / "config-validation" / "reviewer-tool-inventory.json"
+CLASSIFICATION_REL = (
+    Path("harness") / "config-validation" / "github-mcp-tool-classification.json"
+)
+FIVE_OAUTH_AGENTS = (
+    "architect",
+    "cyber-security",
+    "developer",
+    "devops",
+    "scrum-master",
+)
+DEFAULT_TOOLS = tuple(
+    sorted(
+        set(REVIEWER_TOOLS)
+        | {"assign_copilot_to_issue", "request_copilot_review", "search_users"}
+    )
+)
+REVIEWER_COMMAND_TOOLS = tuple(
+    sorted(set(REVIEWER_TOOLS) - set(REVIEWER_DENY_TOOLS))
+)
 
 AGENT_NAMES = (
     "architect",
@@ -405,14 +427,44 @@ def agent_spec_text(name: str, rules: dict[str, str]) -> str:
 
 
 def valid_reviewer_fixture() -> dict[str, object]:
-    """Canonical v2.2.0 tool-name-only reviewer inventory fixture."""
+    """Canonical v2.4.1 tool-name-only inventory fixture covering three commands."""
     return {
-        "mcp_version": "2.2.0",
+        "mcp_version": "2.4.1",
+        "commands": {
+            "GITHUB": list(DEFAULT_TOOLS),
+            "GITHUB_CODE_REVIEWER": list(REVIEWER_COMMAND_TOOLS),
+            "GITHUB_OAUTH": list(DEFAULT_TOOLS),
+        },
         "toolsets": list(REVIEWER_TOOLSETS),
         "tools": list(REVIEWER_TOOLS),
         "review_write_tools": list(REVIEWER_REVIEW_WRITE_TOOLS),
         "non_review_write_set": list(REVIEWER_DENY_TOOLS),
         "exclude_tools": list(REVIEWER_DENY_TOOLS),
+    }
+
+
+def valid_classification() -> dict[str, object]:
+    """Canonical per-tool classification table (#592 AC3)."""
+    reviewer_allow = set(REVIEWER_TOOLS) - set(REVIEWER_DENY_TOOLS)
+    rows: dict[str, dict[str, object]] = {}
+    for tool in sorted(DEFAULT_TOOLS):
+        allowed = [
+            agent
+            for agent in FIVE_OAUTH_AGENTS
+            if tool not in GITHUB_OAUTH_DENY_TOOLS[agent]
+        ]
+        if tool not in REVIEWER_TOOLS:
+            reviewer = "unavailable"
+        elif tool in reviewer_allow:
+            reviewer = "allow"
+        else:
+            reviewer = "deny"
+        rows[tool] = {"allowed_agents": allowed, "reviewer": reviewer}
+    return {
+        "agents": list(FIVE_OAUTH_AGENTS),
+        "reviewer_agent": "code-reviewer",
+        "unknown_disposition": "deny",
+        "tools": rows,
     }
 
 
@@ -441,7 +493,8 @@ def build_repo(
     mcp: dict[str, object] | None = None,
     reviewer_fixture: dict[str, object] | None = None,
     reviewer_fixture_text: str | None = None,
-    install_text: str | None = None,
+    classification: dict[str, object] | None = None,
+    classification_text: str | None = None,
     servers_fixture: dict[str, object] | None = None,
     servers_fixture_text: str | None = None,
 ) -> Path:
@@ -488,12 +541,18 @@ def build_repo(
         servers_path.write_text(
             json.dumps(servers, indent=2) + "\n", encoding="utf-8"
         )
-    (root / "install.sh").write_text(
-        'GITHUB_MCP_VERSION="2.2.0"\n'
-        if install_text is None
-        else install_text,
-        encoding="utf-8",
-    )
+    classification_path = root / CLASSIFICATION_REL
+    if classification_text is not None:
+        classification_path.write_text(classification_text, encoding="utf-8")
+    else:
+        table = (
+            valid_classification()
+            if classification is None
+            else classification
+        )
+        classification_path.write_text(
+            json.dumps(table, indent=2) + "\n", encoding="utf-8"
+        )
     return root
 
 
@@ -868,10 +927,10 @@ class OpenRouterServerKeyTests(GateTestCase):
 
 
 class ReviewerIssueToolsetPolicyTests(GateTestCase):
-    """#526/#528: reviewer toolset + 15-name write-surface reduction are pinned.
+    """#526/#528/#592: reviewer toolset + 16-name write-surface reduction are pinned.
 
-    The pinned v2.2.0 four-toolset surface advertises 43 tools: 26 read,
-    2 formal review-write, and 15 non-review write tools. The reviewer allows
+    The v2.4.1-measured four-toolset surface advertises 44 tools: 26 read,
+    2 formal review-write, and 16 non-review write tools. The reviewer allows
     only the two formal review-write tools; the 15 are denied at the OpenCode
     permission layer after the namespace allow (last-match-wins) AND excluded
     at the MCP process layer by exactly one set-equal --exclude-tools argument.
@@ -1201,7 +1260,6 @@ class ReviewerInventoryFixtureTests(GateTestCase):
         self,
         fixture: dict[str, object] | None = None,
         fixture_text: str | None = None,
-        install_text: str | None = None,
     ) -> subprocess.CompletedProcess[str]:
         return run_checker(
             build_repo(
@@ -1209,18 +1267,46 @@ class ReviewerInventoryFixtureTests(GateTestCase):
                 {},
                 reviewer_fixture=fixture,
                 reviewer_fixture_text=fixture_text,
-                install_text=install_text,
             )
         )
 
-    def test_fixture_pin_mismatch_fails(self) -> None:
+    def test_mcp_version_is_inventory_baseline_not_an_install_pin(self) -> None:
+        """#592: the recorded mcp_version is the measured baseline, not a pin."""
         fixture = valid_reviewer_fixture()
-        fixture["mcp_version"] = "2.2.1"
-        self.assert_gate_fails(
-            self.run_with_fixture(fixture),
-            "mcp_version",
-            "GITHUB_MCP_VERSION",
+        fixture["mcp_version"] = "9.9.9"
+        proc = self.run_with_fixture(fixture)
+        self.assertEqual(
+            proc.returncode,
+            0,
+            f"expected exit 0 (no install.sh binding), got "
+            f"{proc.returncode}:\n{proc.stdout}{proc.stderr}",
         )
+
+    def test_invalid_mcp_version_fails(self) -> None:
+        fixture = valid_reviewer_fixture()
+        fixture["mcp_version"] = "latest"
+        self.assert_gate_fails(self.run_with_fixture(fixture), "mcp_version")
+
+    def test_commands_fixture_mismatch_fails(self) -> None:
+        for label in ("missing-server", "extra-server", "duplicate", "stale"):
+            with self.subTest(mutation=label):
+                fixture = valid_reviewer_fixture()
+                commands = fixture["commands"]
+                assert isinstance(commands, dict)
+                if label == "missing-server":
+                    del commands["GITHUB_OAUTH"]
+                elif label == "extra-server":
+                    commands["GITHUB_FOURTH"] = list(DEFAULT_TOOLS)
+                elif label == "duplicate":
+                    commands["GITHUB"] = [*DEFAULT_TOOLS, DEFAULT_TOOLS[0]]
+                else:
+                    commands["GITHUB_CODE_REVIEWER"] = [
+                        *REVIEWER_COMMAND_TOOLS,
+                        "get_me",
+                    ]
+                self.assert_gate_fails(
+                    self.run_with_fixture(fixture), "commands"
+                )
 
     def test_fixture_toolset_mismatch_fails(self) -> None:
         fixture = valid_reviewer_fixture()
@@ -1518,8 +1604,8 @@ class GitHubOAuthServerPinTests(GateTestCase):
 class GitHubOAuthToolDenyTests(GateTestCase):
     """#576 (MADR-0036): ordered per-agent GITHUB_OAUTH tool denies + resolution.
 
-    The approved deny table (2 / 11 / 13) is one gate-9 SSOT bound by name to
-    the pinned v2.2.0 inventory; every deny must be written after the
+    The approved deny table (2 / 11 / 14) is one gate-9 SSOT bound by name to
+    the v2.4.1-measured inventory and classification table; every deny must be written after the
     GITHUB_OAUTH_* allow (last-match-wins), and the gate resolves
     representative tool IDs of the remaining GitHub namespaces per agent.
     """
@@ -1538,16 +1624,16 @@ class GitHubOAuthToolDenyTests(GateTestCase):
                     rebuilt[deny] = "deny"
         return rebuilt
 
-    def test_deny_table_shape_is_2_11_13(self) -> None:
+    def test_deny_table_shape_is_2_11_14(self) -> None:
         self.assertEqual(len(GITHUB_OAUTH_DENY_TOOLS["architect"]), 2)
         self.assertEqual(len(GITHUB_OAUTH_DENY_TOOLS["developer"]), 2)
         self.assertEqual(len(GITHUB_OAUTH_DENY_TOOLS["devops"]), 2)
         self.assertEqual(len(GITHUB_OAUTH_DENY_TOOLS["scrum-master"]), 11)
-        self.assertEqual(len(GITHUB_OAUTH_DENY_TOOLS["cyber-security"]), 13)
+        self.assertEqual(len(GITHUB_OAUTH_DENY_TOOLS["cyber-security"]), 14)
         self.assertEqual(
             GITHUB_OAUTH_DENY_TOOLS["cyber-security"],
             GITHUB_OAUTH_DENY_TOOLS["scrum-master"]
-            + ("issue_write", "sub_issue_write"),
+            + ("issue_write", "sub_issue_write", "update_issue_status"),
         )
 
     def test_each_missing_deny_fails(self) -> None:
@@ -1642,6 +1728,143 @@ class GitHubOAuthToolDenyTests(GateTestCase):
         )
         self.assert_gate_fails(
             proc, "GITHUB_OAUTH", "fork_repository", "inventory"
+        )
+
+
+class ToolClassificationTests(GateTestCase):
+    """#592 (MADR-0038): one classification table over the inventory, fail-closed.
+
+    Unknown tools count as denied; the table must agree in both directions with
+    the per-agent GITHUB_OAUTH deny lists, the reviewer exclude/deny set and the
+    committed inventory. A tool without a row fails the gate.
+    """
+
+    def run_with_classification(
+        self,
+        table: dict[str, object] | None = None,
+        table_text: str | None = None,
+        **kwargs: object,
+    ) -> subprocess.CompletedProcess[str]:
+        return run_checker(
+            build_repo(
+                valid_permission(),
+                {},
+                classification=table,
+                classification_text=table_text,
+                **kwargs,  # type: ignore[arg-type]
+            )
+        )
+
+    def test_missing_row_for_inventory_tool_fails(self) -> None:
+        table = valid_classification()
+        rows = table["tools"]
+        assert isinstance(rows, dict)
+        del rows["get_me"]
+        proc = self.run_with_classification(table)
+        self.assert_gate_fails(proc, "get_me", "without a classification row")
+
+    def test_extra_row_for_unknown_tool_fails(self) -> None:
+        table = valid_classification()
+        rows = table["tools"]
+        assert isinstance(rows, dict)
+        rows["ghost_tool"] = {
+            "allowed_agents": list(FIVE_OAUTH_AGENTS),
+            "reviewer": "unavailable",
+        }
+        proc = self.run_with_classification(table)
+        self.assert_gate_fails(proc, "ghost_tool", "absent from the inventory")
+
+    def test_table_denies_tool_agent_list_allows_fails(self) -> None:
+        table = valid_classification()
+        rows = table["tools"]
+        assert isinstance(rows, dict)
+        row = rows["get_me"]
+        assert isinstance(row, dict)
+        row["allowed_agents"] = [
+            agent
+            for agent in FIVE_OAUTH_AGENTS
+            if agent != "architect"
+        ]
+        proc = self.run_with_classification(table)
+        self.assert_gate_fails(
+            proc, "classification table denies get_me", "architect.md"
+        )
+
+    def test_table_allows_tool_agent_deny_list_denies_fails(self) -> None:
+        table = valid_classification()
+        rows = table["tools"]
+        assert isinstance(rows, dict)
+        row = rows["create_repository"]
+        assert isinstance(row, dict)
+        row["allowed_agents"] = [
+            *row["allowed_agents"],  # type: ignore[list-item]
+            "architect",
+        ]
+        proc = self.run_with_classification(table)
+        self.assert_gate_fails(
+            proc, "architect.md", "create_repository", "classification table"
+        )
+
+    def test_reviewer_deny_mismatch_fails(self) -> None:
+        table = valid_classification()
+        rows = table["tools"]
+        assert isinstance(rows, dict)
+        row = rows["get_me"]
+        assert isinstance(row, dict)
+        row["reviewer"] = "deny"
+        proc = self.run_with_classification(table)
+        self.assert_gate_fails(proc, "reviewer exclude/deny", "get_me")
+
+    def test_reviewer_allow_mismatch_fails(self) -> None:
+        table = valid_classification()
+        rows = table["tools"]
+        assert isinstance(rows, dict)
+        row = rows["issue_write"]
+        assert isinstance(row, dict)
+        row["reviewer"] = "allow"
+        proc = self.run_with_classification(table)
+        self.assert_gate_fails(proc, "issue_write", "reviewer command excludes")
+
+    def test_unavailable_tool_with_disposition_fails(self) -> None:
+        table = valid_classification()
+        rows = table["tools"]
+        assert isinstance(rows, dict)
+        row = rows["search_users"]
+        assert isinstance(row, dict)
+        row["reviewer"] = "allow"
+        proc = self.run_with_classification(table)
+        self.assert_gate_fails(proc, "search_users", "unavailable")
+
+    def test_reviewer_tool_marked_unavailable_fails(self) -> None:
+        table = valid_classification()
+        rows = table["tools"]
+        assert isinstance(rows, dict)
+        row = rows["get_me"]
+        assert isinstance(row, dict)
+        row["reviewer"] = "unavailable"
+        proc = self.run_with_classification(table)
+        self.assert_gate_fails(proc, "get_me", "unavailable")
+
+    def test_unknown_disposition_must_be_deny(self) -> None:
+        table = valid_classification()
+        table["unknown_disposition"] = "allow"
+        proc = self.run_with_classification(table)
+        self.assert_gate_fails(proc, "unknown_disposition", "deny")
+
+    def test_missing_or_invalid_classification_fails_closed(self) -> None:
+        proc = self.run_with_classification(table_text="{ not json }")
+        self.assert_gate_fails(proc, "github-mcp-tool-classification.json")
+        root = build_repo(valid_permission(), {})
+        (root / CLASSIFICATION_REL).unlink()
+        proc = run_checker(root)
+        self.assert_gate_fails(proc, "github-mcp-tool-classification.json")
+
+    def test_real_repo_classification_passes_without_install_pin(self) -> None:
+        proc = run_checker(REPO_ROOT)
+        self.assertEqual(
+            proc.returncode,
+            0,
+            f"expected exit 0, got {proc.returncode}:\n{proc.stdout}{proc.stderr}",
         )
 
 

@@ -16,7 +16,7 @@ This suite pins the split so it cannot silently regress:
 
 1. Tier A invokes every mandated direct checker against the real repo.
 2. Tier A invokes NO Tier B regression suite (only the real-repo-only
-   pin-consistency suite is kept, per #479 Tier A item 2).
+   two DoD closeout suites are kept, per #479 Tier A item 2).
 3. The DV workflow runs every Tier B suite in a dedicated failing job, and
    its schedule is unchanged.
 4. ``harness/README.md`` carries the Tier A / Tier B mapping table accounting
@@ -45,18 +45,17 @@ TIER_A_DIRECT_CHECKERS = (
     "check_gitleaks_allowlist.py",
     "check_external_prerequisites.py",
     "check_installed_posture_freshness.py",
-    "check_pin_freshness_workflow.py",
+    "check_github_mcp_installer.py",
     "check_vendor_integrity.py",
 )
 
 # Kept in Tier A: suites invoked DIRECTLY as gate steps because they carry
-# real-repo invariants. test_pin_consistency.py asserts real-repo pin
-# invariants only (#479); the two #481 suites each carry the real-repo
-# positive control for the DoD closeout signal (#481 AC11/R5-C12/R5-C13
-# mandates per-push execution — a suite executed by no gate is advisory
-# only) and stay inside the < 5 s per-push budget.
+# real-repo invariants. The two #481 suites each carry the real-repo positive
+# control for the DoD closeout signal (#481 AC11/R5-C12/R5-C13 mandates
+# per-push execution — a suite executed by no gate is advisory only) and stay
+# inside the < 5 s per-push budget; #592 removed the pin-consistency suite
+# with the install pin.
 TIER_A_KEPT_SUITES = (
-    "test_pin_consistency.py",
     "test_check_dod_closeout_workflow.py",
     "test_dod_closeout_verifier.py",
 )
@@ -72,8 +71,9 @@ TIER_B_SUITES = (
     "test_reviewer_tool_surface_probe.py",
     "test_check_external_prerequisites.py",
     "test_check_gitleaks_allowlist.py",
-    "test_check_pin_freshness_workflow.py",
     "test_check_installed_posture_freshness.py",
+    "test_check_github_mcp_installer.py",
+    "test_install_github_mcp.py",
     "test_check_arch_coverage.py",
     "test_doctor_script.py",
     "test_harness_run.py",
@@ -85,9 +85,11 @@ TIER_B_SUITES = (
 # real-repo invariant to re-express) — and the ones that keep a Tier A home.
 # Gate 21 keeps its per-push home (the ci.yml check_arch_coverage.sh
 # invocation, unchanged) and only its suite moves to Tier B.
-GATES_TIER_A_ONLY = {1, 2, 3, 4, 5, 6, 7, 9, 10, 13, 14, 15, 17, 18, 19, 20, 21, 23, 24}
+GATES_TIER_A_ONLY = {1, 2, 3, 4, 5, 6, 7, 9, 10, 13, 14, 15, 17, 18, 20, 21, 23, 24}
 GATES_TIER_B_ONLY = {8, 11, 12, 16, 22}
-GATES_TIER_B_EMPTY = {1, 2, 3, 4, 5, 6, 7, 13, 23}
+GATES_TIER_B_EMPTY = {1, 2, 3, 4, 5, 6, 7, 23}
+# #592: the pin-freshness workflow gate (row 19) is retired with its workflow.
+GATES_RETIRED = {19}
 
 
 def read(path: Path) -> str:
@@ -182,6 +184,16 @@ class MappingTableTest(unittest.TestCase):
         for gate, cells in self.rows.items():
             self.assertEqual(len(cells), 4, f"gate {gate} must have 4 columns")
             tier_a, tier_b = cells[2], cells[3]
+            if gate in GATES_RETIRED:
+                self.assertEqual(
+                    (tier_a, tier_b),
+                    ("—", "—"),
+                    f"retired gate {gate} must map to no tier",
+                )
+                self.assertIn(
+                    "retired", cells[1].lower(), f"gate {gate} must say retired"
+                )
+                continue
             self.assertTrue(
                 tier_a != "—" or tier_b != "—", f"gate {gate} maps to no tier"
             )

@@ -92,3 +92,7 @@ Enforceable invariants (from the @cyber-security review, all mandatory for the i
 - MADR-0002 (pinned native transport, D3), MADR-0003 (proportionate gates), MADR-0013 (board SSOT), MADR-0017 (trunk+tag), MADR-0008 (security routing)
 - `install.sh:19-61` (pin + verification), `harness/config-validation/test_pin_consistency.py` (gate 13)
 - @cyber-security review 2026-11-15: APPROVE-WITH-CONDITIONS (C1–C12) — recorded in the Deciders line and inlined above
+
+## Addenda
+
+**2026-12-18 — superseded for `github-mcp-server` by MADR-0038 (#592).** The Product Owner decided on #592 that the pin does not stay and deployment is automatic (*"I accept the risk of a compromised release. The pin does not stay."* / *"Deployment is automatic."*). The weekly pin-freshness workflow `.github/workflows/pin-freshness.yml`, its checker and their test suite are retired, together with the pin-consistency gate; drift issues #498 and #570 are closed as belonging to the retired workflow. The latest production release is now resolved and installed by `install-github-mcp.sh` with checksum + attestation verification and a pre-activation tool-list check against the committed inventory (MADR-0038). The accepted text above is unaltered.
