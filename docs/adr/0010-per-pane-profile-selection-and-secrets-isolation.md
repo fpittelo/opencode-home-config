@@ -95,3 +95,22 @@ and accepted by the Product Owner.
   `profiles.sh` with a full-file heredoc; running it after the HOME installer
   removes `oc-home()` until the mirrored fix lands in the work repo
   (re-run HOME `install.sh` to restore). Tracked for the work-repo ticket.
+
+## Addendum — 2026-12-18 (Product Owner confirmation, #595 and #596)
+
+On 2026-12-18 the Product Owner confirmed that the WORK profile is no longer
+installed on the HOME machine, that its files including its secrets file are
+fully removed, and that the WORK configuration is not in use on any machine
+(records on #595 and #596). Only the HOME profile is installed on the HOME
+machine. The decision text above is unchanged, including the per-pane profile
+selection mechanism and the shared `profiles.sh` convergence rule.
+
+Effect on the residuals of this decision: with a single profile installed, RR1
+and RR4–RR8 remain **active**; RR2, RR3 and RR9 are **dormant** until a WORK
+profile is installed again. Residual R4 (visibility of `GITHUB_OAUTH` from WORK
+panes) is **dormant** on the HOME machine, not closed: the acceptance of the
+Product Owner (decision D2, MADR-0036) stands, the controls are unchanged, and
+the removal of the WORK secrets file is **not** a mitigation of R4. R4 becomes
+active again if a WORK profile, or any other second profile merged over the
+HOME base layer, is installed on a machine that uses the HOME configuration as
+base layer. No accepted risk is withdrawn.

@@ -81,6 +81,13 @@ Then populate `~/.config/opencode/.secrets-home.env` with your API keys (file is
 
 ## 🧩 Per-pane profile selection (oc-home / oc-work)
 
+**Current machine state (Product Owner confirmation, 2026-12-18, #595 and #596):**
+only the HOME profile is installed on the HOME machine. The WORK profile was
+removed there, including its files and its secrets file, and the WORK
+configuration is not in use on any machine. `oc-work` and the WORK secrets file
+below describe the mechanism of a second profile, not the current state of this
+machine.
+
 OpenCode loads its config once at startup and never hot-reloads. Instead of a global
 symlink flip — where the *last install wins* and any instance started after the flip
 silently picks up the other profile — the installer provisions
@@ -88,14 +95,16 @@ silently picks up the other profile — the installer provisions
 
 ```bash
 oc-home   # runs opencode with the HOME profile (this repo) for that pane only
-oc-work   # runs opencode with the WORK profile (opencode-work-config) for that pane only
+oc-work   # second-profile mechanism: runs opencode with a WORK profile (opencode-work-config) for that pane only
 ```
 
 **How it works:** each wrapper sources its profile-scoped secrets file
-(`~/.config/opencode/.secrets-home.env` / `.secrets-work.env`, mode 600) inside a
+(`~/.config/opencode/.secrets-home.env` for HOME; the second-profile mechanism
+defines `.secrets-work.env` for WORK — mode 600) inside a
 subshell with `set -a` / `set +a`, prefix-assigns `OPENCODE_CONFIG` and
 `OPENCODE_CONFIG_DIR` to the profile repo, and ends in `exec opencode "$@"`.
-Secrets never persist in the pane shell and are never printed. `install.sh` sources
+`.secrets-home.env` is the only profile-scoped secrets file present on the HOME
+machine. Secrets never persist in the pane shell and are never printed. `install.sh` sources
 the snippet from `.bashrc` and `.profile`, and no longer manages a shared
 `.secrets.env`: a populated shared file is migrated into `.secrets-home.env`
 (mode 600) and removed; the systemd user-environment secret import is retired
@@ -109,17 +118,20 @@ every MCP environment value is `{env:VAR}`-only or empty — CI-enforced (gitlea
 config gate).
 
 **⚠️ Bare `opencode` is unsupported for secret-bearing work:** it loads only the
-global symlink layer with no profile-scoped secrets. Always launch a profile via
-`oc-home` or `oc-work`.
+global symlink layer with no profile-scoped secrets. Always launch the HOME profile
+via `oc-home` (a second profile, if installed, via its own wrapper, e.g. `oc-work`).
 
-**Trap — never run the other profile's install.sh while instances are running:**
+**Trap — if a second profile is installed, never run its install.sh while instances are running:**
 either installer flips the global symlinks; any opencode instance started afterwards
 silently picks up the flipped profile (non-deterministic mixed state). Close running
 instances first, run the installer, then restart your panes.
 
-**Herdr (VIDAR):** run HOME and WORK simultaneously — one tab/pane per context,
-launching `oc-home` in one pane and `oc-work` in the other; `herdr agent list`
-recognizes each OpenCode instance independently. Invariant: pane **screen history
+**Herdr (VIDAR):** the per-pane wrappers allow a HOME and a WORK context to run
+simultaneously — one tab/pane per context, launching `oc-home` in one pane and
+`oc-work` in the other; `herdr agent list` recognizes each OpenCode instance
+independently. With the WORK profile removed, only `oc-home` is installed today;
+the simultaneous HOME/WORK arrangement describes the second-profile mechanism.
+Invariant: pane **screen history
 stays OFF** — pane output may contain secrets/personal data; never enable capture,
 never scrape pane content.
 
@@ -140,29 +152,35 @@ never scrape pane content.
    secret-bearing; keep them out of any synced store.
 8. The legacy shared `.secrets.env` is emptied/removed after migration — do not
    recreate it; the wrappers no longer read it.
-9. The WORK installer (work repo #177) still rewrites `profiles.sh` wholesale and
-   removes `oc-home()`; re-run HOME `install.sh` to restore it (mirrored fix tracked
-   in the work repo).
+9. If a second profile is installed, its installer (WORK installer, work repo #177)
+   still rewrites `profiles.sh` wholesale and removes `oc-home()`; re-run HOME
+   `install.sh` to restore it (mirrored fix tracked in the work repo).
 
 ## Recommended Directory Structure on VIDAR
 
 ```
 ~/projects/
 ├── opencode-home-config/          ← this repo (HOME config, global default)
-├── opencode-work-config/           ← EPFL work config (GitLab, via VPN)
+├── opencode-work-config/           ← second-profile mechanism: EPFL work config (GitLab, via VPN)
 ├── HOME/                           ← personal projects (HOME profile)
 │   └── my-personal-project/
-└── WORK/                           ← EPFL work projects (WORK profile)
+└── WORK/                           ← second-profile mechanism: EPFL work projects (WORK profile)
     └── my-epfl-service/
 ```
 
-See the [Migration Plan v3.1 (historical)](docs/history/opencode-config-migration-plan-v3.1.md), Section 5 for details on how the WORK profile is activated inside `~/projects/WORK/` projects.
+The `opencode-work-config/` and `WORK/` entries describe the layout of a second
+profile; they are not present on the HOME machine today (WORK profile removed,
+Product Owner confirmation, 2026-12-18, #595 and #596). The
+[Migration Plan v3.1 (historical)](docs/history/opencode-config-migration-plan-v3.1.md), Section 5
+records how the WORK profile was historically activated inside `~/projects/WORK/`
+projects — historical record, not current guidance.
 
 ## Security
 
 - **Zero hardcoded secrets:** All credentials use `{env:VAR}` interpolation.
-- **Profile-scoped secrets:** `~/.config/opencode/.secrets-home.env` (HOME) and
-  `.secrets-work.env` (WORK), mode 600, sourced only inside the per-pane wrapper
+- **Profile-scoped secrets:** `~/.config/opencode/.secrets-home.env` is the only
+  profile-scoped secrets file present (the second-profile mechanism defines
+  `.secrets-work.env` for WORK), mode 600, sourced only inside the per-pane wrapper
   subshell (never committed, covered by `.gitignore`).
 - **Directory hardening:** `~/.config/opencode` is mode 700; `install.sh` fails
   closed if any secrets file is group/world-readable.
