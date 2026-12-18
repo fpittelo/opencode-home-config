@@ -16,49 +16,15 @@ ln -sf "$SCRIPT_DIR/opencode.jsonc" "$DEST/opencode.jsonc"
 ln -sfn "$SCRIPT_DIR/agents" "$DEST/agents"
 ln -sfn "$SCRIPT_DIR/skills" "$DEST/skills"
 
-# 2. Install pinned native github-mcp-server binary (MADR-0002 decision point 3, #109)
-#    Replaces the Docker transport for GITHUB/GITHUB_CODE_REVIEWER: native startup
-#    is milliseconds vs ~0.6 s per container spawn (2x per session, #106 baseline).
-#    Supply-chain posture: version pinned + SHA256 verified against the release's
-#    published checksums file — fail hard on any mismatch. No curl|bash: the
-#    artifact is downloaded, verified, then extracted. Idempotent: skipped when
-#    the pinned version is already installed (trusted on --version alone —
-#    deliberate: anyone able to write ~/.local/bin already has code execution).
-GITHUB_MCP_VERSION="2.2.0"
-GITHUB_MCP_TARBALL_SHA256="157c5664b273e5070126d414f88cbab765630acde588f75dafdf9998c2235c51" # github-mcp-server_Linux_x86_64.tar.gz, per github-mcp-server_2.2.0_checksums.txt
-BIN_DIR="$HOME/.local/bin"
-BIN_PATH="$BIN_DIR/github-mcp-server"
-mkdir -p "$BIN_DIR"
-
-if [ -x "$BIN_PATH" ] && "$BIN_PATH" --version 2>/dev/null | grep -qF "Version: $GITHUB_MCP_VERSION"; then
-    echo "✅  github-mcp-server $GITHUB_MCP_VERSION already installed at $BIN_PATH (skipping)."
-else
-    echo "⏳  Installing github-mcp-server $GITHUB_MCP_VERSION (native binary, checksum-verified)..."
-    # Platform guard: the pinned artifact is Linux x86_64 only (VIDAR target).
-    [ "$(uname -s)/$(uname -m)" = "Linux/x86_64" ] || { echo "❌  Unsupported platform $(uname -s)/$(uname -m) — pinned artifact github-mcp-server_Linux_x86_64.tar.gz requires Linux x86_64." >&2; exit 1; }
-    ARTIFACT="github-mcp-server_Linux_x86_64.tar.gz"
-    RELEASE_URL="https://github.com/github/github-mcp-server/releases/download/v$GITHUB_MCP_VERSION"
-    curl -fsSL --proto '=https' --tlsv1.2 --retry 3 -o "$TMP_DIR/$ARTIFACT" "$RELEASE_URL/$ARTIFACT"
-    curl -fsSL --proto '=https' --tlsv1.2 --retry 3 -o "$TMP_DIR/checksums.txt" "$RELEASE_URL/github-mcp-server_${GITHUB_MCP_VERSION}_checksums.txt"
-    # Verify against the published checksums file first (release integrity),
-    # then against our pinned hash (pin-drift detection). Fail hard on mismatch.
-    PUBLISHED_SHA256="$(awk -v f="$ARTIFACT" '$2 == f {print $1}' "$TMP_DIR/checksums.txt")"
-    if [ -z "$PUBLISHED_SHA256" ]; then
-        echo "❌  $ARTIFACT missing from published checksums file — aborting." >&2
-        exit 1
-    fi
-    if [ "$PUBLISHED_SHA256" != "$GITHUB_MCP_TARBALL_SHA256" ]; then
-        echo "❌  Published checksum $PUBLISHED_SHA256 differs from pinned $GITHUB_MCP_TARBALL_SHA256 — aborting (pin drift or compromised release)." >&2
-        exit 1
-    fi
-    if ! echo "$PUBLISHED_SHA256  $TMP_DIR/$ARTIFACT" | sha256sum -c --quiet - >/dev/null 2>&1; then
-        echo "❌  SHA256 mismatch for downloaded $ARTIFACT — aborting." >&2
-        exit 1
-    fi
-    tar -xzf "$TMP_DIR/$ARTIFACT" -C "$TMP_DIR"
-    install -m 0755 "$TMP_DIR/github-mcp-server" "$BIN_PATH"
-    echo "✅  github-mcp-server $GITHUB_MCP_VERSION installed at $BIN_PATH (SHA256 verified)."
-fi
+# 2. Install the latest production release of the native github-mcp-server
+#    binary via the narrow installer (MADR-0038, #592; MADR-0002 decision
+#    point 3 as amended). Supply-chain posture: latest non-prerelease release,
+#    checksum verified against the release checksums file, pre-activation
+#    tool-list check against the committed inventory, atomic activation with
+#    rollback copy and local record (no build attestation — accepted residual
+#    R8, MADR-0038). This file carries no version and no checksum for that
+#    binary; see install-github-mcp.sh.
+bash "$SCRIPT_DIR/install-github-mcp.sh"
 
 # 3. Install pinned Herdr agent-runtime binary (MADR-0005, #148)
 #    Herdr hosts the OpenCode TUI as real PTY panes and reports agent lifecycle
@@ -357,6 +323,43 @@ if command -v systemctl >/dev/null 2>&1 && systemctl --user is-system-running >/
         echo "   Remediate with: systemctl --user unset-environment <VARIABLE>" >&2
         exit 1
     fi
+fi
+
+# 9b. Weekly systemd user timer for the narrow github-mcp-server installer
+#     (#592, MADR-0038). The timer runs ONLY install-github-mcp.sh on a fixed
+#     weekly schedule and catches up a missed run (Persistent=true). The
+#     service carries no credential, no profile or configuration file and
+#     never touches the OpenCode background service; a new binary becomes
+#     active when that service next starts.
+SYSTEMD_USER_DIR="$HOME/.config/systemd/user"
+mkdir -p "$SYSTEMD_USER_DIR"
+TIMER_SERVICE_PATH="$SYSTEMD_USER_DIR/opencode-github-mcp-installer.service"
+TIMER_UNIT_PATH="$SYSTEMD_USER_DIR/opencode-github-mcp-installer.timer"
+cat > "$TIMER_SERVICE_PATH" <<EOF
+[Unit]
+Description=Install the latest github-mcp-server release (#592)
+
+[Service]
+Type=oneshot
+ExecStart=$SCRIPT_DIR/install-github-mcp.sh
+RuntimeMaxSec=300
+NoNewPrivileges=yes
+EOF
+cat > "$TIMER_UNIT_PATH" <<EOF
+[Unit]
+Description=Weekly github-mcp-server installer (#592)
+
+[Timer]
+OnCalendar=weekly
+Persistent=true
+Unit=opencode-github-mcp-installer.service
+
+[Install]
+WantedBy=timers.target
+EOF
+if command -v systemctl >/dev/null 2>&1 && systemctl --user is-system-running >/dev/null 2>&1; then
+    systemctl --user daemon-reload || true
+    systemctl --user enable --now opencode-github-mcp-installer.timer || echo "⚠️  Could not enable the weekly github-mcp-server installer timer." >&2
 fi
 
 # 10. Fail-closed permission assertion (issue #244, MC9): no secrets file

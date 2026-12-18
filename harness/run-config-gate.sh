@@ -52,9 +52,10 @@ with open("opencode.jsonc", encoding="utf-8") as handle:
         sys.exit(f"Invalid JSONC: {exc}")
 print("PASS run-config-gate: opencode.jsonc is valid JSONC")
 PY
-# gate 2 install.sh must be valid bash.
+# gate 2 install.sh and the narrow github-mcp installer must be valid bash.
 bash -n install.sh || fail "install.sh fails 'bash -n'"
-echo "PASS run-config-gate: install.sh syntax OK"
+bash -n install-github-mcp.sh || fail "install-github-mcp.sh fails 'bash -n'"
+echo "PASS run-config-gate: install.sh and install-github-mcp.sh syntax OK"
 # gate 3 all 7 agent files exist.
 for agent in architect coach code-reviewer cyber-security developer devops scrum-master; do
   test -f "agents/${agent}.md" || fail "missing agents/${agent}.md"
@@ -86,19 +87,21 @@ python3 harness/docs-validation/check_mermaid.py --syntax . || fail "check_merma
 # the negative-fixture suite is Tier B (test_check_agent_frontmatter.py).
 python3 harness/config-validation/check_agent_frontmatter.py . || fail "check_agent_frontmatter.py failed"
 # gate 9 namespace-exclusivity permission invariant (#150 AC1-AC3, #207 AC3 /
-# MADR-0009, #365/MADR-0008, #573/MADR-0035, #576/MADR-0036, #581/MADR-0037):
-# global default-deny baselines in opencode.jsonc, explicit per-agent
-# restatement in agents/, and the sole allow whitelists (INTERVALS_*, BROWSER_*,
-# OPENROUTER_*, GITHUB_CODE_REVIEWER_*, GITHUB_OAUTH_*); GITHUB_OAUTH_* is
-# allowed to five agents with ordered tool denies bound to the pinned v2.2.0
-# inventory, governed rule order (GITHUB_OAUTH_*, GITHUB_CODE_REVIEWER_*)
-# after GITHUB_*, last-match-wins resolution over the remaining GitHub
-# namespaces, exact argv and empty-override environment pinned, the disabled
-# GITHUB rollback entry (`enabled` exactly false, GITHUB_*: deny in every
-# agent), the retired security-alert namespace absent by prefix, and the
-# three-entry command+environment fixture (github-mcp-servers.json). Direct
-# checker run: the negative-fixture suite is Tier B
-# (test_check_coach_exclusivity.py).
+# MADR-0009, #365/MADR-0008, #573/MADR-0035, #576/MADR-0036, #581/MADR-0037,
+# #592/MADR-0038): global default-deny baselines in opencode.jsonc, explicit
+# per-agent restatement in agents/, and the sole allow whitelists (INTERVALS_*,
+# BROWSER_*, OPENROUTER_*, GITHUB_CODE_REVIEWER_*, GITHUB_OAUTH_*);
+# GITHUB_OAUTH_* is allowed to five agents with ordered tool denies bound to
+# the v2.4.1-measured inventory and the committed classification table (the
+# SSOT for every tool's per-agent allow/deny decision and the reviewer
+# exclude/deny set), governed rule order (GITHUB_OAUTH_*,
+# GITHUB_CODE_REVIEWER_*) after GITHUB_*, last-match-wins resolution over the
+# remaining GitHub namespaces, exact argv and empty-override environment
+# pinned, the disabled GITHUB rollback entry (`enabled` exactly false,
+# GITHUB_*: deny in every agent), the retired security-alert namespace absent
+# by prefix, and the three-entry command+environment fixture
+# (github-mcp-servers.json). Direct checker run: the negative-fixture suite is
+# Tier B (test_check_coach_exclusivity.py).
 python3 harness/config-validation/check_coach_exclusivity.py . || fail "check_coach_exclusivity.py failed"
 # gate 10 BROWSER launch-flag invariant (#219 AC3 / MADR-0009): the mcp.BROWSER
 # command array carries the mandated hardening flags — --isolated (ephemeral
@@ -143,20 +146,6 @@ python3 harness/config-validation/check_external_prerequisites.py . || fail "che
 # install exists (bare CI runners). Direct checker run: the fixture suite is
 # Tier B (test_check_installed_posture_freshness.py).
 python3 harness/config-validation/check_installed_posture_freshness.py . || fail "check_installed_posture_freshness.py failed"
-# gate 15 MADR-0026 pin-freshness workflow gate (#446, C6): the O3 signal
-# workflow's blast radius is machine-checkable — exact job permissions,
-# built-in token only, checkout persist-credentials: false, tri-state failure
-# paths, non-failing, weekly Monday cron staggered off the deep-validation
-# slot, and the deterministic drift-issue mechanics. Direct checker run: the
-# negative-fixture suite is Tier B (test_check_pin_freshness_workflow.py).
-python3 harness/config-validation/check_pin_freshness_workflow.py . || fail "check_pin_freshness_workflow.py failed"
-# gate 16 install-pin consistency (#310): exactly one GITHUB_MCP_VERSION
-# assignment in install.sh, the binary at $HOME/.local/bin (when present)
-# reports the pinned version, and every version literal in opencode.jsonc MCP
-# comment lines citing "pinned" or "v<digit>" matches the pin (comment-drift
-# guard). Kept in Tier A by #479: the suite asserts real-repo invariants only
-# (no fixtures), so it IS the direct check.
-python3 harness/config-validation/test_pin_consistency.py || fail "test_pin_consistency.py failed"
 # gate 17 DoD closeout workflow blast radius (#481 AC11, R5-C12): the
 # closeout signal workflow's report-only contract is machine-checkable —
 # job-level permissions exactly {contents/checks/statuses/pull-requests:
@@ -167,8 +156,8 @@ python3 harness/config-validation/test_pin_consistency.py || fail "test_pin_cons
 # group, and the single-job CI-scoping preconditions in ci.yml. Wired as the
 # SUITE per #481 AC11 ("a suite executed by no gate is advisory only"):
 # negative fixtures + the real-repo positive control in one unittest run —
-# the suite IS the direct check (the test_pin_consistency.py precedent,
-# < 1 s, keeping the Tier A budget).
+# the suite IS the direct check (the DoD closeout suite precedent, < 1 s,
+# keeping the Tier A budget).
 python3 harness/config-validation/test_check_dod_closeout_workflow.py || fail "test_check_dod_closeout_workflow.py failed"
 # gate 18 DoD closeout verifier logic (#481 AC12, R5-C13): the tri-state fact
 # verification — native closing-linkage issue derivation, squash/CI/DV/
@@ -176,4 +165,14 @@ python3 harness/config-validation/test_check_dod_closeout_workflow.py || fail "t
 # rendering — as a stdlib unittest suite with negative fixtures, importing
 # the exact module the dod-closeout workflow executes at runtime.
 python3 harness/config-validation/test_dod_closeout_verifier.py || fail "test_dod_closeout_verifier.py failed"
+# gate 20 github-mcp-server installer + weekly timer invariants (#592,
+# MADR-0038): install.sh carries no github-mcp version or checksum literal and
+# calls the narrow installer; install-github-mcp.sh verifies the checksum before
+# extraction (no attestation step — residual R8 accepted), locks and isolates the tool-list check,
+# activates atomically with rollback copy and 0600 record; the weekly systemd
+# user timer runs only the installer and touches no credential, profile/config
+# or background service. Direct checker run: the negative-fixture suite is
+# Tier B (test_check_github_mcp_installer.py); the behavioral installer suite
+# is test_install_github_mcp.py.
+python3 harness/config-validation/check_github_mcp_installer.py . || fail "check_github_mcp_installer.py failed"
 echo "PASS run-config-gate: all gates green (${REPO_ROOT})"

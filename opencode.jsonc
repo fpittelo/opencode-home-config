@@ -57,11 +57,16 @@
     }
   },
   "mcp": {
-    // #109: native binary transport (MADR-0002 decision point 3) — replaces the
-    // former `docker run` of ghcr.io/github/github-mcp-server@sha256:508a0857…
-    // (commit 85598ba6 — the formerly pinned build). The binary
-    // is installed by install.sh at ~/.local/bin/github-mcp-server, version-pinned
-    // + SHA256-verified against the release checksums file. Native startup is
+    // #109: native binary transport (MADR-0002 decision point 3, amended by
+    // MADR-0038/#592) — replaces the former `docker run` of
+    // ghcr.io/github/github-mcp-server@sha256:508a0857… (commit 85598ba6).
+    // The binary is installed at ~/.local/bin/github-mcp-server by the narrow
+    // installer install-github-mcp.sh (called by install.sh and a weekly
+    // systemd user timer): latest production release, checksum verified
+    // against the release checksums file (no build attestation — accepted
+    // residual R8, MADR-0038), pre-activation tool-list check against the
+    // committed inventory, atomic activation with rollback copy and local
+    // record. No version pin lives in the repository. Native startup is
     // milliseconds vs ~0.6 s per container spawn (2x per session, #106 baseline).
     // Default toolsets kept intentionally (no --toolsets flag): upstream defaults
     // already match the SCRUM set (#106 baseline).
@@ -86,46 +91,53 @@
     // separation-of-duties (SoD). The primary GITHUB server (disabled since #581,
     // MADR-0037, kept as rollback entry) acts as @fpittelo, and one server instance
     // can only carry one token/identity.
-    // #109: native binary transport (same pinned build as GITHUB, installed by
-    // install.sh). #107 toolset restriction preserved on the binary transport.
+    // #109: native binary transport (same shared binary as GITHUB, installed
+    // by install-github-mcp.sh — MADR-0038/#592). #107 toolset restriction
+    // preserved on the binary transport.
     // #526/#528 (MADR-0022 addenda 2026-12-13 / 2026-12-17): the `issues`
     // toolset lets @code-reviewer read the linked issue's Acceptance Criteria
-    // independently before scope assessment — 43 tools on the pinned v2.2.0
-    // inventory (26 read + 2 formal review-write + 15 non-review write). PO
-    // Option 1 (#528) reduces the reviewer write surface to exactly the two
-    // formal review-write tools (pull_request_review_write,
-    // add_comment_to_pending_review): the same 15 ordered names are denied in
+    // independently before scope assessment — 44 tools in the committed
+    // inventory measured from the v2.4.1 binary (26 read + 2 formal
+    // review-write + 16 non-review write, including update_issue_status added
+    // in 2.4.1). PO Option 1 (#528) reduces the reviewer write surface to
+    // exactly the two formal review-write tools (pull_request_review_write,
+    // add_comment_to_pending_review): the same 16 ordered names are denied in
     // agents/code-reviewer.md AFTER the namespace allow (last-match-wins) AND
     // excluded here by exactly one --exclude-tools argument (two independent
-    // layers, one gate-9 SSOT constant; advertised 43 -> 28). No --read-only
+    // layers, one gate-9 SSOT constant; advertised 44 -> 28). No --read-only
     // (it would strip the mandatory PR review tools), no --features, no
     // --lockdown-mode; toolsets stay context,repos,pull_requests,issues. The
-    // tool-name-only inventory fixture is version-bound to the install pin,
-    // the toolset set and the gate deny/exclude set; gate 9 pins all of it
-    // (check_coach_exclusivity.py). CI has no pinned binary, so drift control
-    // is fail-closed by fixture/process, not live enumeration. Evidence is
-    // v2.2.0-only (no binary measured beyond the pin). The upstream release
-    // 2.3.0 statements are release-note-derived, not probe-derived. Re-open
-    // triggers: any pin bump, --features (especially pull_request_artifacts),
-    // any flag change, toolset add/remove or upstream composition change; a
-    // future pin bump must re-verify the reviewer inventory in the same PR
+    // committed tool-name-only inventory covers all three server commands and
+    // the classification table is the SSOT for every tool's per-agent
+    // decision; gate 9 pins both against the deny/exclude sets
+    // (check_coach_exclusivity.py). The installer compares each command's
+    // measured tool list with the committed inventory before activation: a
+    // release that changes the tool list is held back until a reviewed PR
+    // updates the inventory/classification. The recorded mcp_version is the
+    // baseline the lists were measured from, not a pin. Re-open triggers:
+    // --features (especially pull_request_artifacts), any flag change, toolset
+    // add/remove or a tool-list change reported by the installer
     // (GITHUB_SECURITY is retired — MADR-0037, #581).
     "GITHUB_CODE_REVIEWER": {
       "type": "local",
       "command": [
         "{env:HOME}/.local/bin/github-mcp-server",
         "stdio", "--toolsets=context,repos,pull_requests,issues",
-        "--exclude-tools=issue_write,add_issue_comment,sub_issue_write,update_issue_comment,merge_pull_request,create_pull_request,update_pull_request,update_pull_request_branch,add_reply_to_pull_request_comment,push_files,create_or_update_file,delete_file,create_branch,create_repository,fork_repository"
+        "--exclude-tools=issue_write,add_issue_comment,sub_issue_write,update_issue_comment,merge_pull_request,create_pull_request,update_pull_request,update_pull_request_branch,add_reply_to_pull_request_comment,push_files,create_or_update_file,delete_file,create_branch,create_repository,fork_repository,update_issue_status"
       ],
       "environment": {
         "GITHUB_PERSONAL_ACCESS_TOKEN": "{env:GITHUB_TOKEN_CODE_REVIEWER}"
       },
       "enabled": true
     },
-    // #573 (MADR-0035) / #576 (MADR-0036) / #581 (MADR-0037): one of the two
-    // enabled GitHub MCP servers (with GITHUB_CODE_REVIEWER); the token-based
-    // GITHUB entry above is disabled and kept as the rollback entry, and the
-    // security-alert server is retired (absence asserted by gate 9).
+    // #573 (MADR-0035) / #576 (MADR-0036) / #581 (MADR-0037) / #592
+    // (MADR-0038): one of the two enabled GitHub MCP servers (with
+    // GITHUB_CODE_REVIEWER) on the shared auto-installed native binary; the
+    // token-based GITHUB entry above is disabled and kept as the rollback
+    // entry, and the security-alert server is retired (absence asserted by
+    // gate 9). The five-agent tool allow/deny decisions come from the
+    // committed classification table (github-mcp-tool-classification.json),
+    // asserted equal to the per-agent ordered denies by gate 9.
     // No token is configured: the official release binary
     // carries the registered OAuth application, the first tool call opens the
     // login and the token stays in memory only. The empty

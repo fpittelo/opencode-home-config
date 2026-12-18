@@ -39,6 +39,7 @@ permission:
   GITHUB_OAUTH_fork_repository: deny
   GITHUB_OAUTH_issue_write: deny
   GITHUB_OAUTH_sub_issue_write: deny
+  GITHUB_OAUTH_update_issue_status: deny
   GITHUB_CODE_REVIEWER_*: deny
   # MADR-0022 (#401): the GITHUB_ACTIONS MCP namespace is retired (CI triage
   # re-homed on the pinned gh CLI); the security-alert namespace is retired

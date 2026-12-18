@@ -1,0 +1,450 @@
+{
+  "agents": [
+    "architect",
+    "cyber-security",
+    "developer",
+    "devops",
+    "scrum-master"
+  ],
+  "reviewer_agent": "code-reviewer",
+  "unknown_disposition": "deny",
+  "tools": {
+    "add_comment_to_pending_review": {
+      "allowed_agents": [
+        "architect",
+        "cyber-security",
+        "developer",
+        "devops",
+        "scrum-master"
+      ],
+      "reviewer": "allow"
+    },
+    "add_issue_comment": {
+      "allowed_agents": [
+        "architect",
+        "cyber-security",
+        "developer",
+        "devops",
+        "scrum-master"
+      ],
+      "reviewer": "deny"
+    },
+    "add_reply_to_pull_request_comment": {
+      "allowed_agents": [
+        "architect",
+        "developer",
+        "devops"
+      ],
+      "reviewer": "deny"
+    },
+    "assign_copilot_to_issue": {
+      "allowed_agents": [
+        "architect",
+        "cyber-security",
+        "developer",
+        "devops",
+        "scrum-master"
+      ],
+      "reviewer": "unavailable"
+    },
+    "create_branch": {
+      "allowed_agents": [
+        "architect",
+        "developer",
+        "devops"
+      ],
+      "reviewer": "deny"
+    },
+    "create_or_update_file": {
+      "allowed_agents": [
+        "architect",
+        "developer",
+        "devops"
+      ],
+      "reviewer": "deny"
+    },
+    "create_pull_request": {
+      "allowed_agents": [
+        "architect",
+        "developer",
+        "devops"
+      ],
+      "reviewer": "deny"
+    },
+    "create_repository": {
+      "allowed_agents": [],
+      "reviewer": "deny"
+    },
+    "delete_file": {
+      "allowed_agents": [
+        "architect",
+        "developer",
+        "devops"
+      ],
+      "reviewer": "deny"
+    },
+    "fork_repository": {
+      "allowed_agents": [],
+      "reviewer": "deny"
+    },
+    "get_commit": {
+      "allowed_agents": [
+        "architect",
+        "cyber-security",
+        "developer",
+        "devops",
+        "scrum-master"
+      ],
+      "reviewer": "allow"
+    },
+    "get_file_contents": {
+      "allowed_agents": [
+        "architect",
+        "cyber-security",
+        "developer",
+        "devops",
+        "scrum-master"
+      ],
+      "reviewer": "allow"
+    },
+    "get_label": {
+      "allowed_agents": [
+        "architect",
+        "cyber-security",
+        "developer",
+        "devops",
+        "scrum-master"
+      ],
+      "reviewer": "allow"
+    },
+    "get_latest_release": {
+      "allowed_agents": [
+        "architect",
+        "cyber-security",
+        "developer",
+        "devops",
+        "scrum-master"
+      ],
+      "reviewer": "allow"
+    },
+    "get_me": {
+      "allowed_agents": [
+        "architect",
+        "cyber-security",
+        "developer",
+        "devops",
+        "scrum-master"
+      ],
+      "reviewer": "allow"
+    },
+    "get_release_by_tag": {
+      "allowed_agents": [
+        "architect",
+        "cyber-security",
+        "developer",
+        "devops",
+        "scrum-master"
+      ],
+      "reviewer": "allow"
+    },
+    "get_tag": {
+      "allowed_agents": [
+        "architect",
+        "cyber-security",
+        "developer",
+        "devops",
+        "scrum-master"
+      ],
+      "reviewer": "allow"
+    },
+    "get_team_members": {
+      "allowed_agents": [
+        "architect",
+        "cyber-security",
+        "developer",
+        "devops",
+        "scrum-master"
+      ],
+      "reviewer": "allow"
+    },
+    "get_teams": {
+      "allowed_agents": [
+        "architect",
+        "cyber-security",
+        "developer",
+        "devops",
+        "scrum-master"
+      ],
+      "reviewer": "allow"
+    },
+    "issue_read": {
+      "allowed_agents": [
+        "architect",
+        "cyber-security",
+        "developer",
+        "devops",
+        "scrum-master"
+      ],
+      "reviewer": "allow"
+    },
+    "issue_write": {
+      "allowed_agents": [
+        "architect",
+        "developer",
+        "devops",
+        "scrum-master"
+      ],
+      "reviewer": "deny"
+    },
+    "list_branches": {
+      "allowed_agents": [
+        "architect",
+        "cyber-security",
+        "developer",
+        "devops",
+        "scrum-master"
+      ],
+      "reviewer": "allow"
+    },
+    "list_commits": {
+      "allowed_agents": [
+        "architect",
+        "cyber-security",
+        "developer",
+        "devops",
+        "scrum-master"
+      ],
+      "reviewer": "allow"
+    },
+    "list_issue_fields": {
+      "allowed_agents": [
+        "architect",
+        "cyber-security",
+        "developer",
+        "devops",
+        "scrum-master"
+      ],
+      "reviewer": "allow"
+    },
+    "list_issue_types": {
+      "allowed_agents": [
+        "architect",
+        "cyber-security",
+        "developer",
+        "devops",
+        "scrum-master"
+      ],
+      "reviewer": "allow"
+    },
+    "list_issues": {
+      "allowed_agents": [
+        "architect",
+        "cyber-security",
+        "developer",
+        "devops",
+        "scrum-master"
+      ],
+      "reviewer": "allow"
+    },
+    "list_pull_requests": {
+      "allowed_agents": [
+        "architect",
+        "cyber-security",
+        "developer",
+        "devops",
+        "scrum-master"
+      ],
+      "reviewer": "allow"
+    },
+    "list_releases": {
+      "allowed_agents": [
+        "architect",
+        "cyber-security",
+        "developer",
+        "devops",
+        "scrum-master"
+      ],
+      "reviewer": "allow"
+    },
+    "list_repository_collaborators": {
+      "allowed_agents": [
+        "architect",
+        "cyber-security",
+        "developer",
+        "devops",
+        "scrum-master"
+      ],
+      "reviewer": "allow"
+    },
+    "list_tags": {
+      "allowed_agents": [
+        "architect",
+        "cyber-security",
+        "developer",
+        "devops",
+        "scrum-master"
+      ],
+      "reviewer": "allow"
+    },
+    "merge_pull_request": {
+      "allowed_agents": [
+        "architect",
+        "developer",
+        "devops"
+      ],
+      "reviewer": "deny"
+    },
+    "pull_request_read": {
+      "allowed_agents": [
+        "architect",
+        "cyber-security",
+        "developer",
+        "devops",
+        "scrum-master"
+      ],
+      "reviewer": "allow"
+    },
+    "pull_request_review_write": {
+      "allowed_agents": [
+        "architect",
+        "cyber-security",
+        "developer",
+        "devops",
+        "scrum-master"
+      ],
+      "reviewer": "allow"
+    },
+    "push_files": {
+      "allowed_agents": [
+        "architect",
+        "developer",
+        "devops"
+      ],
+      "reviewer": "deny"
+    },
+    "request_copilot_review": {
+      "allowed_agents": [
+        "architect",
+        "cyber-security",
+        "developer",
+        "devops",
+        "scrum-master"
+      ],
+      "reviewer": "unavailable"
+    },
+    "search_code": {
+      "allowed_agents": [
+        "architect",
+        "cyber-security",
+        "developer",
+        "devops",
+        "scrum-master"
+      ],
+      "reviewer": "allow"
+    },
+    "search_commits": {
+      "allowed_agents": [
+        "architect",
+        "cyber-security",
+        "developer",
+        "devops",
+        "scrum-master"
+      ],
+      "reviewer": "allow"
+    },
+    "search_issues": {
+      "allowed_agents": [
+        "architect",
+        "cyber-security",
+        "developer",
+        "devops",
+        "scrum-master"
+      ],
+      "reviewer": "allow"
+    },
+    "search_pull_requests": {
+      "allowed_agents": [
+        "architect",
+        "cyber-security",
+        "developer",
+        "devops",
+        "scrum-master"
+      ],
+      "reviewer": "allow"
+    },
+    "search_repositories": {
+      "allowed_agents": [
+        "architect",
+        "cyber-security",
+        "developer",
+        "devops",
+        "scrum-master"
+      ],
+      "reviewer": "allow"
+    },
+    "search_users": {
+      "allowed_agents": [
+        "architect",
+        "cyber-security",
+        "developer",
+        "devops",
+        "scrum-master"
+      ],
+      "reviewer": "unavailable"
+    },
+    "sub_issue_write": {
+      "allowed_agents": [
+        "architect",
+        "developer",
+        "devops",
+        "scrum-master"
+      ],
+      "reviewer": "deny"
+    },
+    "ui_get": {
+      "allowed_agents": [
+        "architect",
+        "cyber-security",
+        "developer",
+        "devops",
+        "scrum-master"
+      ],
+      "reviewer": "allow"
+    },
+    "update_issue_comment": {
+      "allowed_agents": [
+        "architect",
+        "cyber-security",
+        "developer",
+        "devops",
+        "scrum-master"
+      ],
+      "reviewer": "deny"
+    },
+    "update_issue_status": {
+      "allowed_agents": [
+        "architect",
+        "developer",
+        "devops",
+        "scrum-master"
+      ],
+      "reviewer": "deny"
+    },
+    "update_pull_request": {
+      "allowed_agents": [
+        "architect",
+        "developer",
+        "devops"
+      ],
+      "reviewer": "deny"
+    },
+    "update_pull_request_branch": {
+      "allowed_agents": [
+        "architect",
+        "developer",
+        "devops"
+      ],
+      "reviewer": "deny"
+    }
+  }
+}

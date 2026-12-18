@@ -5,8 +5,8 @@ The read-only operator probe proves the two-layer convergence of the reviewer
 MCP write-surface reduction:
 
   | Configuration                         | MCP advertised | OpenCode effective |
-  | Final command with 15 excludes        | 28             | 28                 |
-  | Same toolsets without excludes        | 43             | 28                 |
+  | Final command with 16 excludes        | 28             | 28                 |
+  | Same toolsets without excludes        | 44             | 28                 |
 
 Tests are hermetic (stdlib unittest, no network, no pinned binary, no real
 OpenCode install): a fake MCP stdio server answers only initialize/tools/list
@@ -54,6 +54,7 @@ REVIEWER_DENY_TOOLS = (
     "create_branch",
     "create_repository",
     "fork_repository",
+    "update_issue_status",
 )
 REVIEWER_EXCLUDE_ARG = "--exclude-tools=" + ",".join(REVIEWER_DENY_TOOLS)
 REVIEWER_TOOLS = (
@@ -98,6 +99,7 @@ REVIEWER_TOOLS = (
     "sub_issue_write",
     "ui_get",
     "update_issue_comment",
+    "update_issue_status",
     "update_pull_request",
     "update_pull_request_branch",
 )
@@ -170,7 +172,7 @@ sys.stdout.write(data.read_text(encoding="utf-8"))
 
 def valid_fixture() -> dict[str, object]:
     return {
-        "mcp_version": "2.2.0",
+        "mcp_version": "2.4.1",
         "toolsets": list(REVIEWER_TOOLSETS),
         "tools": list(REVIEWER_TOOLS),
         "review_write_tools": list(REVIEWER_REVIEW_WRITE_TOOLS),
@@ -289,7 +291,7 @@ class ProbeTestCase(unittest.TestCase):
 
 
 class ConvergenceEvidenceTests(ProbeTestCase):
-    def test_proves_28_28_and_43_advertised_to_28_effective(self) -> None:
+    def test_proves_28_28_and_44_advertised_to_28_effective(self) -> None:
         self.write_repo()
         token = "dummy-secret-token-never-printed"
         result = self.run_probe({"GITHUB_TOKEN_CODE_REVIEWER": token})
@@ -297,7 +299,7 @@ class ConvergenceEvidenceTests(ProbeTestCase):
         self.assertEqual(result.returncode, 0, output)
         self.assertIn("advertised (with excludes): 28", output)
         self.assertIn("effective (with excludes): 28", output)
-        self.assertIn("advertised (without excludes): 43", output)
+        self.assertIn("advertised (without excludes): 44", output)
         self.assertIn("effective (without excludes): 28", output)
         self.assertIn("PASS verify-reviewer-tool-surface", output)
         self.assertNotIn(token, output)
@@ -313,12 +315,12 @@ class ConvergenceEvidenceTests(ProbeTestCase):
             {"initialize", "notifications/initialized", "tools/list"},
         )
 
-    def test_fails_when_permission_layer_leaves_no_excludes_at_43(self) -> None:
+    def test_fails_when_permission_layer_leaves_no_excludes_at_44(self) -> None:
         self.write_repo(permissions=reviewer_permissions(denies=()))
         result = self.run_probe()
         output = result.stdout + result.stderr
         self.assertNotEqual(result.returncode, 0, output)
-        self.assertIn("effective (without excludes): 43", output)
+        self.assertIn("effective (without excludes): 44", output)
         self.assertIn("expected 28", output)
 
     def test_fails_when_exclude_typo_leaves_a_write_advertised(self) -> None:

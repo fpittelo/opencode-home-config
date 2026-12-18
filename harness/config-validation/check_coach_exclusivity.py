@@ -100,7 +100,7 @@ same parsed `mcp` object plus the `github-mcp-servers.json` fixture:
  - since #576 (MADR-0036) the ordered per-agent `GITHUB_OAUTH_<tool>`
    denies come from ONE shared table (`GITHUB_OAUTH_DENY_TOOLS`, 2 / 11 /
    13 tools), are required verbatim after `GITHUB_OAUTH_*: allow`, are
-   bound by name to the committed v2.2.0 tool inventory fixture, and
+   bound by name to the committed v2.4.1-measured tool inventory fixture, and
    representative tool IDs of the remaining GitHub namespaces resolve per
    agent by last-match-wins over the ordered rules.
 
@@ -171,7 +171,8 @@ NAMESPACE_POLICIES = {
 # #576 (MADR-0036): the approved ordered GITHUB_OAUTH tool deny table — the
 # single gate-9 SSOT for the per-agent OAuth tool denies (written after the
 # GITHUB_OAUTH_* allow, last-match-wins). Bound by name to the committed
-# v2.2.0 tool inventory fixture; table shape 2 / 11 / 13.
+# v2.4.1-measured tool inventory fixture and the classification table; table
+# shape 2 / 11 / 14.
 GITHUB_OAUTH_SCOPED_DENY_TOOLS: tuple[str, ...] = (
     "merge_pull_request",
     "create_pull_request",
@@ -194,6 +195,7 @@ GITHUB_OAUTH_DENY_TOOLS: dict[str, tuple[str, ...]] = {
         *GITHUB_OAUTH_SCOPED_DENY_TOOLS,
         "issue_write",
         "sub_issue_write",
+        "update_issue_status",
     ),
 }
 
@@ -241,8 +243,8 @@ PARTIAL_ALLOW_POLICIES: dict[str, dict[str, dict[str, str]]] = {}
 # Required tool-level DENY postures (#526/#528, MADR-0022 addenda 2026-12-13 /
 # 2026-12-17): one ordered non-review write-surface tuple is the gate-9 SSOT
 # driving the per-agent ordered permission denies AND the reviewer server's
-# --exclude-tools CSV, both bound to the committed v2.2.0 tool-name-only
-# inventory fixture. Keys listed here are exempt from pattern drift for the
+# --exclude-tools CSV, both bound to the committed v2.4.1-measured
+# tool-name-only inventory fixture and the classification table. Keys listed here are exempt from pattern drift for the
 # designated agent only; anywhere else they are drift.
 GITHUB_CODE_REVIEWER_REVIEW_WRITE_TOOLS = frozenset(
     {"pull_request_review_write", "add_comment_to_pending_review"}
@@ -263,9 +265,11 @@ GITHUB_CODE_REVIEWER_DENY_TOOLS: tuple[str, ...] = (
     "create_branch",
     "create_repository",
     "fork_repository",
+    "update_issue_status",
 )
 GITHUB_CODE_REVIEWER_DENY_SET = frozenset(GITHUB_CODE_REVIEWER_DENY_TOOLS)
 GITHUB_CODE_REVIEWER_REVIEW_INVENTORY = "reviewer-tool-inventory.json"
+GITHUB_TOOL_CLASSIFICATION = "github-mcp-tool-classification.json"
 REQUIRED_DENY_POLICIES: dict[str, dict[str, tuple[str, ...]]] = {
     "GITHUB_CODE_REVIEWER": {
         "code-reviewer.md": tuple(
@@ -329,6 +333,46 @@ def _fixture_string_list(
     return value
 
 
+def _load_inventory_commands(
+    raw: dict[str, object], rel: Path, failures: list[str]
+) -> dict[str, list[str]] | None:
+    """Validate the per-command committed tool lists (#592)."""
+    value = raw.get("commands")
+    if not isinstance(value, dict):
+        failures.append(
+            f"{rel}: fixture 'commands' must be an object naming the three "
+            f"GitHub server commands (#592 fail-closed inventory)"
+        )
+        return None
+    if set(value) != set(GITHUB_SERVERS):
+        failures.append(
+            f"{rel}: fixture commands must name exactly {sorted(GITHUB_SERVERS)} "
+            f"(#592); found {sorted(value)}"
+        )
+        return None
+    parsed: dict[str, list[str]] = {}
+    for server in GITHUB_SERVERS:
+        entry = value.get(server)
+        if (
+            not isinstance(entry, list)
+            or not entry
+            or not all(isinstance(item, str) and item for item in entry)
+        ):
+            failures.append(
+                f"{rel}: fixture commands.{server} must be a non-empty list of "
+                f"tool-name strings (#592)"
+            )
+            return None
+        if len(set(entry)) != len(entry):
+            failures.append(
+                f"{rel}: fixture commands.{server} must not contain duplicate "
+                f"entries (#592)"
+            )
+            return None
+        parsed[server] = list(entry)
+    return parsed
+
+
 def load_reviewer_inventory(
     root: Path, failures: list[str]
 ) -> dict[str, object] | None:
@@ -364,32 +408,7 @@ def load_reviewer_inventory(
     non_review = _fixture_string_list(raw, "non_review_write_set", rel, failures)
     excludes = _fixture_string_list(raw, "exclude_tools", rel, failures)
 
-    install_path = root / "install.sh"
-    install_rel = install_path.relative_to(root)
-    try:
-        install_text = install_path.read_text(encoding="utf-8")
-    except OSError as exc:
-        failures.append(
-            f"{install_rel}: unreadable — cannot bind reviewer fixture "
-            f"mcp_version ({exc})"
-        )
-        install_text = None
-    if install_text is not None and version is not None:
-        pins = re.findall(
-            r'^GITHUB_MCP_VERSION="(\d+\.\d+\.\d+)"',
-            install_text,
-            re.MULTILINE,
-        )
-        if len(pins) != 1:
-            failures.append(
-                f"{install_rel}: must declare exactly one GITHUB_MCP_VERSION "
-                f"assignment (#528); found {pins}"
-            )
-        elif version != pins[0]:
-            failures.append(
-                f"{rel}: fixture mcp_version '{version}' must match install.sh "
-                f"GITHUB_MCP_VERSION '{pins[0]}' (#528)"
-            )
+    commands = _load_inventory_commands(raw, rel, failures)
     if toolsets is not None and (
         len(toolsets) != len(GITHUB_CODE_REVIEWER_TOOLSETS)
         or set(toolsets) != GITHUB_CODE_REVIEWER_TOOLSETS
@@ -459,8 +478,19 @@ def load_reviewer_inventory(
                         f"{rel}: fixture excludes strip formal review-write "
                         f"tool(s) {lost_review} (#528)"
                     )
+    if tools is not None and excludes is not None and commands is not None:
+        expected_reviewer = set(tools) - set(excludes)
+        if set(commands["GITHUB_CODE_REVIEWER"]) != expected_reviewer:
+            missing = sorted(expected_reviewer - set(commands["GITHUB_CODE_REVIEWER"]))
+            extra = sorted(set(commands["GITHUB_CODE_REVIEWER"]) - expected_reviewer)
+            failures.append(
+                f"{rel}: fixture commands.GITHUB_CODE_REVIEWER must equal "
+                f"fixture tools minus fixture exclude_tools (#592); missing "
+                f"{missing}, extra {extra}"
+            )
     if (
         version is None
+        or commands is None
         or toolsets is None
         or tools is None
         or review is None
@@ -471,10 +501,216 @@ def load_reviewer_inventory(
     return raw
 
 
+def load_tool_classification(
+    root: Path, failures: list[str]
+) -> dict[str, object] | None:
+    """Load the committed per-tool classification table (#592 AC3)."""
+    path = root / "harness" / "config-validation" / GITHUB_TOOL_CLASSIFICATION
+    rel = path.relative_to(root)
+    try:
+        raw = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as exc:
+        failures.append(
+            f"{rel}: unreadable or invalid tool classification table ({exc})"
+        )
+        return None
+    if not isinstance(raw, dict):
+        failures.append(f"{rel}: classification table must be a JSON object")
+        return None
+    agents = raw.get("agents")
+    if (
+        not isinstance(agents, list)
+        or not agents
+        or not all(isinstance(agent, str) and agent for agent in agents)
+        or len(set(agents)) != len(agents)
+    ):
+        failures.append(
+            f"{rel}: classification 'agents' must be a duplicate-free list of "
+            f"agent names"
+        )
+        return None
+    if set(agents) != {
+        agent.removesuffix(".md")
+        for agent in NAMESPACE_POLICIES["GITHUB_OAUTH"]["allow_agents"]
+    }:
+        failures.append(
+            f"{rel}: classification 'agents' must be exactly the five "
+            f"GITHUB_OAUTH allow agents; found {agents}"
+        )
+        return None
+    if raw.get("reviewer_agent") != "code-reviewer":
+        failures.append(
+            f"{rel}: classification 'reviewer_agent' must be 'code-reviewer'"
+        )
+        return None
+    if raw.get("unknown_disposition") != "deny":
+        failures.append(
+            f"{rel}: classification 'unknown_disposition' must be 'deny' "
+            f"(fail-closed, a tool without a row counts as denied)"
+        )
+        return None
+    rows = raw.get("tools")
+    if not isinstance(rows, dict) or not rows:
+        failures.append(f"{rel}: classification 'tools' must be a non-empty object")
+        return None
+    for tool, row in rows.items():
+        if not isinstance(tool, str) or not tool:
+            failures.append(f"{rel}: classification has an invalid tool name")
+            return None
+        if not isinstance(row, dict):
+            failures.append(f"{rel}: classification row for '{tool}' must be an object")
+            return None
+        allowed = row.get("allowed_agents")
+        if (
+            not isinstance(allowed, list)
+            or not all(isinstance(agent, str) and agent for agent in allowed)
+            or len(set(allowed)) != len(allowed)
+        ):
+            failures.append(
+                f"{rel}: classification row for '{tool}' must carry a "
+                f"duplicate-free 'allowed_agents' list"
+            )
+            return None
+        unknown_agents = sorted(set(allowed) - set(agents))
+        if unknown_agents:
+            failures.append(
+                f"{rel}: classification row for '{tool}' names agent(s) "
+                f"outside the five GITHUB_OAUTH agents: {unknown_agents}"
+            )
+            return None
+        if row.get("reviewer") not in {"allow", "deny", "unavailable"}:
+            failures.append(
+                f"{rel}: classification row for '{tool}' must carry reviewer "
+                f"disposition allow, deny or unavailable"
+            )
+            return None
+    return raw
+
+
+def check_tool_classification(
+    inventory: dict[str, object] | None,
+    classification: dict[str, object] | None,
+    failures: list[str],
+) -> None:
+    """Assert the classification table agrees with the inventory and deny lists (#592)."""
+    if inventory is None or classification is None:
+        return
+    rel = (
+        Path("harness") / "config-validation" / "github-mcp-tool-classification.json"
+    )
+    raw_tools = classification.get("tools")
+    if not isinstance(raw_tools, dict):
+        return
+    rows: dict[str, dict[str, object]] = {
+        tool: row for tool, row in raw_tools.items() if isinstance(row, dict)
+    }
+
+    commands = inventory.get("commands")
+    tools = inventory.get("tools")
+    if not isinstance(commands, dict) or not isinstance(tools, list):
+        return
+    inventory_tools: set[str] = set(tools)
+    for entry in commands.values():
+        if isinstance(entry, list):
+            inventory_tools.update(item for item in entry if isinstance(item, str))
+    table_tools = set(rows)
+    missing_rows = sorted(inventory_tools - table_tools)
+    if missing_rows:
+        failures.append(
+            f"{rel}: inventory tool(s) without a classification row — unknown "
+            f"counts as denied: {', '.join(missing_rows)} (#592 fail-closed)"
+        )
+    extra_rows = sorted(table_tools - inventory_tools)
+    if extra_rows:
+        failures.append(
+            f"{rel}: classification row(s) name tool(s) absent from the "
+            f"inventory: {', '.join(extra_rows)} (#592)"
+        )
+
+    five = set(NAMESPACE_POLICIES["GITHUB_OAUTH"]["allow_agents"])
+    for agent_file, expected_denies in GITHUB_OAUTH_DENY_TOOLS.items():
+        assert agent_file in five
+        agent = agent_file.removesuffix(".md")
+        derived_denies: set[str] = set()
+        for tool, row in rows.items():
+            allowed = row.get("allowed_agents")
+            if not isinstance(allowed, list) or agent not in allowed:
+                derived_denies.add(tool)
+        expected_set = set(expected_denies)
+        unlisted = sorted(derived_denies - expected_set)
+        stale = sorted(expected_set - derived_denies)
+        if unlisted:
+            failures.append(
+                f"{rel}: classification table denies {', '.join(unlisted)} to "
+                f"{agent_file} but the per-agent deny list is missing them "
+                f"(#592 both-direction agreement)"
+            )
+        if stale:
+            failures.append(
+                f"{rel}: per-agent deny list for {agent_file} denies "
+                f"{', '.join(stale)} but the classification table allows them "
+                f"(#592 both-direction agreement)"
+            )
+
+    reviewer_tools = set(tools)
+    derived_reviewer_deny: set[str] = set()
+    derived_reviewer_allow: set[str] = set()
+    for tool, row in rows.items():
+        disposition = row.get("reviewer")
+        if tool not in reviewer_tools:
+            if disposition != "unavailable":
+                failures.append(
+                    f"{rel}: classification row for '{tool}' is outside the "
+                    f"reviewer toolsets and must be reviewer 'unavailable'"
+                )
+            continue
+        if disposition == "unavailable":
+            failures.append(
+                f"{rel}: classification row for reviewer tool '{tool}' must be "
+                f"'allow' or 'deny', not unavailable"
+            )
+        elif disposition == "deny":
+            derived_reviewer_deny.add(tool)
+        elif disposition == "allow":
+            derived_reviewer_allow.add(tool)
+    expected_reviewer_deny = GITHUB_CODE_REVIEWER_DENY_SET
+    if derived_reviewer_deny != expected_reviewer_deny:
+        unlisted = sorted(derived_reviewer_deny - expected_reviewer_deny)
+        stale = sorted(expected_reviewer_deny - derived_reviewer_deny)
+        if unlisted:
+            failures.append(
+                f"{rel}: classification table denies reviewer tool(s) "
+                f"{', '.join(unlisted)} but the reviewer exclude/deny set is "
+                f"missing them (#592 both-direction agreement)"
+            )
+        if stale:
+            failures.append(
+                f"{rel}: reviewer exclude/deny set denies {', '.join(stale)} "
+                f"but the classification table allows them (#592 both-direction "
+                f"agreement)"
+            )
+    expected_reviewer_allow = reviewer_tools - expected_reviewer_deny
+    if derived_reviewer_allow != expected_reviewer_allow:
+        unlisted = sorted(derived_reviewer_allow - expected_reviewer_allow)
+        stale = sorted(expected_reviewer_allow - derived_reviewer_allow)
+        if unlisted:
+            failures.append(
+                f"{rel}: classification table allows reviewer tool(s) "
+                f"{', '.join(unlisted)} that the reviewer command excludes "
+                f"(#592 both-direction agreement)"
+            )
+        if stale:
+            failures.append(
+                f"{rel}: reviewer-allowable tool(s) {', '.join(stale)} are "
+                f"denied by the classification table (#592 both-direction "
+                f"agreement)"
+            )
+
+
 def check_github_oauth_deny_inventory(
     inventory: dict[str, object] | None, failures: list[str]
 ) -> None:
-    """Bind every GITHUB_OAUTH deny tool name to the pinned v2.2.0 inventory (#576)."""
+    """Bind every GITHUB_OAUTH deny tool name to the v2.4.1-measured inventory (#576/#592)."""
     if inventory is None:
         return
     tools = inventory.get("tools")
@@ -491,7 +727,7 @@ def check_github_oauth_deny_inventory(
         if unknown:
             failures.append(
                 f"{rel}: GITHUB_OAUTH deny tool(s) for {agent} not present in "
-                f"the pinned v2.2.0 tool inventory: {', '.join(unknown)} "
+                f"the v2.4.1-measured tool inventory: {', '.join(unknown)} "
                 f"(#576 fail-closed inventory binding)"
             )
 
@@ -830,8 +1066,13 @@ def check_global_baseline(root: Path, failures: list[str]) -> None:
     inventory = load_reviewer_inventory(root, failures)
     check_github_code_reviewer_server(mcp, rel, failures, inventory)
     # #576 (MADR-0036): every GITHUB_OAUTH deny tool name must exist in the
-    # pinned v2.2.0 tool inventory (a typo fails closed).
+    # v2.4.1-measured tool inventory (a typo fails closed).
     check_github_oauth_deny_inventory(inventory, failures)
+    # #592 (MADR-0038): one committed classification table is the SSOT for the
+    # per-agent GITHUB_OAUTH tool decisions and the reviewer exclude/deny set,
+    # checked in both directions (unknown tool = deny; fail-closed).
+    classification = load_tool_classification(root, failures)
+    check_tool_classification(inventory, classification, failures)
     # #510: the OpenRouter server key is the /mcps display name AND the tool
     # namespace — a lowercase revert silently stops matching the deny baseline.
     if "OPENROUTER" not in mcp:
@@ -868,8 +1109,9 @@ def check_github_disabled_server(mcp: dict, rel: Path, failures: list[str]) -> N
 # the exact-set pin rejects any broadened or dropped toolset. `--read-only` is
 # banned here (it would remove the mandatory PR review tools), `--features` is
 # banned (feature flags can add tools outside the pinned enumeration), and
-# `--lockdown-mode` is banned (no tools removed in v2.2.0; content filter, not
-# an authorization boundary). Exactly one `--exclude-tools=<15-name CSV>`
+# `--lockdown-mode` is banned (no tools removed in the v2.4.1 measurement;
+# content filter, not an authorization boundary). Exactly one
+# `--exclude-tools=<16-name CSV>`
 # mirrors the ordered permission deny set from the single gate-9 SSOT tuple.
 GITHUB_CODE_REVIEWER_BINARY = "github-mcp-server"
 GITHUB_CODE_REVIEWER_TOOLSETS = frozenset(
@@ -945,7 +1187,7 @@ def check_github_code_reviewer_server(
         if sorted(entries) != sorted(GITHUB_CODE_REVIEWER_DENY_TOOLS):
             failures.append(
                 f"{rel}: mcp 'GITHUB_CODE_REVIEWER' --exclude-tools must be "
-                f"set-equal to the 15-name gate-9 deny set "
+                f"set-equal to the 16-name gate-9 deny set "
                 f"{','.join(GITHUB_CODE_REVIEWER_DENY_TOOLS)} (#528 single "
                 f"SSOT); found {exclude_arg!r}"
             )
@@ -976,7 +1218,7 @@ def check_github_code_reviewer_server(
         failures.append(
             f"{rel}: mcp 'GITHUB_CODE_REVIEWER' must NOT carry '--read-only' "
             f"(process-wide read-only strips the mandatory PR review tools; "
-            f"deny/exclude the 15 non-review write tools instead, #526/#528); "
+            f"deny/exclude the 16 non-review write tools instead, #526/#528/#592); "
             f"found {command!r}"
         )
     if any(arg == "--features" or arg.startswith("--features=") for arg in args):
@@ -991,7 +1233,7 @@ def check_github_code_reviewer_server(
     ):
         failures.append(
             f"{rel}: mcp 'GITHUB_CODE_REVIEWER' must NOT carry "
-            f"'--lockdown-mode' (no tools removed in the v2.2.0 measurement; "
+            f"'--lockdown-mode' (no tools removed in the v2.4.1 measurement; "
             f"content filter, not an authorization boundary, #528); found "
             f"{command!r}"
         )
@@ -1296,10 +1538,10 @@ def main(argv: list[str]) -> int:
         f"@developer/@devops-only (#207), "
         f"OPENROUTER_* is @architect/@coach-only and GITHUB_CODE_REVIEWER_* "
         f"is @code-reviewer-only (#365, MADR-0008; formal-review-only surface "
-        f"with the 15 ordered deny/exclude tools, bound v2.2.0 fixture and "
+        f"with the 16 ordered deny/exclude tools, v2.4.1-measured inventory, "
         f"flags pinned per #526/#528), GITHUB_OAUTH_* is allowed to the five "
         f"agents (#573/MADR-0035, #576/MADR-0036; governed rule order after "
-        f"GITHUB_*, ordered per-agent tool denies bound to the pinned v2.2.0 "
+        f"GITHUB_*, ordered per-agent tool denies bound to the v2.4.1-measured "
         f"inventory, last-match-wins resolution, exact argv and empty-override "
         f"environment pinned, three-entry command/environment fixture), GITHUB "
         f"is disabled ('enabled': false) as the rollback entry with GITHUB_*: "

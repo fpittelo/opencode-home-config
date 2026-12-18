@@ -47,8 +47,7 @@ workflow itself performs no GitHub calls):
 YAML structure is parsed with ``yaml`` (the house dependency of
 ``check_agent_frontmatter.py``); write-surface and exit semantics are
 asserted at grep level on the raw text, by design (the invariants must be
-checkable without executing anything — the check_pin_freshness_workflow.py
-precedent).
+checkable without executing anything — the config-gate checker precedent).
 
 Usage: check_dod_closeout_workflow.py [REPO_ROOT]
 """
