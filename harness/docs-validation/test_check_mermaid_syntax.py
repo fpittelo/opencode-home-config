@@ -109,6 +109,13 @@ class DefectClassTests(unittest.TestCase):
             "unclosed ')'",
         )
 
+    def test_sequence_message_semicolon_fails(self) -> None:
+        self.assert_gate_fails(
+            two_block_doc("sequenceDiagram\n  A->>B: login; retry\n"),
+            "line 10",
+            "semicolon in sequence-diagram message",
+        )
+
 
 class PositiveControlTests(unittest.TestCase):
     """Legitimate constructs must keep passing (guards over-strict checks)."""
@@ -139,6 +146,29 @@ class PositiveControlTests(unittest.TestCase):
         self.assert_gate_passes(
             {"ok.md": f"```mermaid\n{body}```\n"},
             "1 mermaid block(s) structurally valid",
+        )
+
+    def test_sequence_message_with_comma_passes(self) -> None:
+        body = "sequenceDiagram\n  A->>B: login, retry\n"
+        self.assert_gate_passes(
+            {"ok.md": f"```mermaid\n{body}```\n"},
+            "1 mermaid block(s) structurally valid",
+        )
+
+    def test_semicolon_outside_sequence_message_passes(self) -> None:
+        flowchart = "flowchart TD\n  A[login; retry] --> B\n"
+        sequence = (
+            "sequenceDiagram\n"
+            "  participant A as client; worker\n"
+            "  Note over A: login; retry\n"
+            "  A->>A: done\n"
+        )
+        self.assert_gate_passes(
+            {
+                "flow.md": f"```mermaid\n{flowchart}```\n",
+                "seq.md": f"```mermaid\n{sequence}```\n",
+            },
+            "2 mermaid block(s) structurally valid",
         )
 
     def test_frontmatter_directive_er_braces_pass(self) -> None:

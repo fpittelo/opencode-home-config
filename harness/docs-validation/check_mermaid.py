@@ -24,6 +24,10 @@ Two modes:
     * the body must be non-empty;
     * every content line must carry an even number of double quotes outside
       '%%' comments (no unterminated strings);
+    * in sequenceDiagram blocks, a message line (one with an arrow such as
+      '->>' or '-->>' and its ':' message separator) whose message text
+      contains a semicolon fails: mermaid treats ';' as a statement
+      separator (#582);
     * in the bracket-structural dialects (flowchart, graph, classDiagram,
       stateDiagram[-v2]) unquoted parentheses and square brackets must
       balance per line after comment stripping. The asymmetric flag shape
@@ -91,6 +95,10 @@ DIAGRAM_KEYWORDS = frozenset(
         "requirement",
     }
 )
+
+# Sequence-diagram message arrows (#582). Longest forms first so '-->>' is
+# not consumed as '-->'.
+SEQUENCE_ARROW_RE = re.compile(r"-->>|->>|-->|->|--x|-x|--\)|-\)")
 
 # Dialects whose node shapes make unquoted ()/[] structurally significant;
 # only these get the per-line bracket/paren balance check.
@@ -236,9 +244,22 @@ def bracket_error(line: str) -> str | None:
     return None
 
 
-def syntax_errors(code: str) -> list[str]:
+def sequence_message_semicolon_error(line: str) -> str | None:
+    """Reason if a sequence-diagram message text contains ';' (#582)."""
+    code = strip_comment(line)
+    arrow = SEQUENCE_ARROW_RE.search(code)
+    if arrow is None:
+        return None
+    colon = code.find(":", arrow.end())
+    if colon == -1 or ";" not in code[colon + 1 :]:
+        return None
+    return "semicolon in sequence-diagram message"
+
+
+def syntax_errors(code: str, start_line: int = 0) -> list[str]:
     """Structural errors of one mermaid block body (syntax mode)."""
-    content, fm_error = split_frontmatter(code.splitlines())
+    raw_lines = code.splitlines()
+    content, fm_error = split_frontmatter(raw_lines)
     if fm_error:
         return [fm_error]
     keyword = keyword_of(content)
@@ -247,8 +268,10 @@ def syntax_errors(code: str) -> list[str]:
     if keyword not in DIAGRAM_KEYWORDS:
         return [f"unrecognized diagram keyword '{keyword}'"]
     check_brackets = keyword in BRACKET_STRUCTURAL
+    check_semicolon = keyword == "sequenceDiagram"
+    frontmatter_lines = len(raw_lines) - len(content)
     errors: list[str] = []
-    for line in content:
+    for offset, line in enumerate(content):
         stripped = line.strip()
         if not stripped or stripped.startswith("%%"):
             continue
@@ -257,6 +280,11 @@ def syntax_errors(code: str) -> list[str]:
             continue  # string state already broken; bracket scan would be noise
         if check_brackets and (reason := bracket_error(line)) is not None:
             errors.append(f"line '{stripped[:60]}': {reason}")
+        if check_semicolon and (
+            reason := sequence_message_semicolon_error(line)
+        ) is not None:
+            lineno = start_line + frontmatter_lines + offset + 1
+            errors.append(f"line {lineno} '{stripped[:60]}': {reason}")
     return errors
 
 
@@ -302,7 +330,7 @@ def run_syntax(root: Path, files: list[Path]) -> int:
         text = path.read_text(encoding="utf-8")
         for index, start_line, code in extract_mermaid_blocks(text):
             total += 1
-            errors = syntax_errors(code)
+            errors = syntax_errors(code, start_line)
             if errors:
                 print(
                     f"FAIL check_mermaid (syntax): {path.relative_to(root)} "
