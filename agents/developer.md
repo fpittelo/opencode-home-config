@@ -11,10 +11,13 @@ permission:
   # widen the posture). Re-stating the mirrored tiers is now the defect; the
   # root block is the single source of truth (MADR-0004 five-file mirroring
   # superseded by root inheritance per #340; enforced by Gate 16).
-  GITHUB_*: allow
-  # #573 (MADR-0035) / #576 (MADR-0036): GITHUB_OAUTH is allowed to the five
-  # GITHUB_* agents; written AFTER GITHUB_* (last-match-wins). Ordered tool
-  # denies follow the allow — account-wide grant bounded by the approved table.
+  GITHUB_*: deny
+  # #573 (MADR-0035) / #576 (MADR-0036) / #581 (MADR-0037): the token-based
+  # GITHUB server is disabled (enabled: false, rollback entry; full revert of
+  # #581 is the rollback) and GITHUB_* is deny in every agent. GITHUB_OAUTH is
+  # allowed to the five agents; written AFTER GITHUB_* (last-match-wins).
+  # Ordered tool denies follow the allow — account-wide grant bounded by the
+  # approved table.
   GITHUB_OAUTH_*: allow
   GITHUB_OAUTH_create_repository: deny
   GITHUB_OAUTH_fork_repository: deny
@@ -23,12 +26,13 @@ permission:
   # re-homed on the pinned gh CLI. @developer keeps a read-only posture
   # (gh run list/view/watch): the explicit allows are a legibility signature
   # (the root "*" head already allows them), registered in AGENT_DEVIATIONS
-  # so any extra gh allow for @developer fails the gate (C7).
+  # so any extra gh allow for @developer fails the gate (C7). The
+  # security-alert namespace is retired by #581/MADR-0037 (absence asserted
+  # by gate 9).
   bash:
     "gh run list*": allow
     "gh run view*": allow
     "gh run watch*": allow
-  GITHUB_SECURITY_*: deny
   # 108/#150: Coach MCP is @coach-only (SoD) — these explicit denies backstop the
   # global default-deny baseline (opencode.jsonc permission COACH_*_*: deny);
   # OPENROUTER MCP is @architect/@coach-only.

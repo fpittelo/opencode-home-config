@@ -24,7 +24,6 @@ GITHUB_OAUTH access):
   ==================  ==========================  ============================
   COACH_*             COACH_MAIN_*                coach.md
   BROWSER_*           BROWSER_*                   developer.md, devops.md
-  GITHUB_SECURITY_*   GITHUB_SECURITY_*           cyber-security.md
   OPENROUTER_*        OPENROUTER_*                architect.md, coach.md
   GITHUB_CODE_REVIEWER_*  GITHUB_CODE_REVIEWER_*  code-reviewer.md
   GITHUB_OAUTH_*      GITHUB_OAUTH_*              architect.md, cyber-security.md,
@@ -58,17 +57,17 @@ and consuming the `coach:latest` promotion tag (#107) — a regression here is
 invisible to every permission check while leaving the athlete with zero (or
 duplicate) Coach servers.
 
-The GITHUB_SECURITY server flags are pinned from the same parsed `mcp` object
-(#252 / MADR-0011 C8 — machine-implemented here after the 2026-12-08 audit):
-the server exists and is enabled, its binary basename is exactly
-``github-mcp-server``, it carries exactly one ``--toolsets=`` argument whose
-comma-split value as a SET equals code_security/secret_protection/dependabot
-(set equality — a reordered value passes; extra, dropped or duplicate entries
-fail), and it carries ``--read-only``. The exact-set pin subsumes C8's
-``projects``/``discussions``/``all`` ban. `--read-only` is currently
-redundant (all six v2.2.0 tools are read-only by construction) but becomes
-load-bearing at the v2.3.0 pin bump, where upstream adds alert-write tools
-(upstream #3887/#3888/#3889).
+#581 (MADR-0037): the token-based `GITHUB` server is disabled but kept as the
+rollback entry — its entry must exist with `enabled` exactly `false` (a
+removed entry, `enabled: true` or a missing `enabled` key each fail), while
+its command and environment stay pinned by the fixture. The security-alert
+namespace is retired: no `GITHUB_SECURITY` server entry, no `GITHUB_SECURITY_*`
+root permission key and no `GITHUB_SECURITY*` agent front-matter key may exist
+(absence asserted by prefix). No agent file may carry a `GITHUB_*: allow` rule
+and representative `GITHUB_<tool>` tool IDs must resolve to `deny` for every
+agent. The gate and the fixture hold exactly three remaining GitHub servers
+(`GITHUB`, `GITHUB_CODE_REVIEWER`, `GITHUB_OAUTH`); a fourth entry fails the
+gate.
 
 The OpenRouter MCP server key is pinned to `OPENROUTER` (#510): the key is
 the `/mcps` display name and the tool namespace, and permission globs are
@@ -87,19 +86,19 @@ same parsed `mcp` object plus the `github-mcp-servers.json` fixture:
    override that keeps the inherited PAT from taking over; removing it makes
    the server fall back silently to the static token, so this gate is the
    fail-closed control);
- - the command and environment of all four GitHub servers (`GITHUB`,
-   `GITHUB_CODE_REVIEWER`, `GITHUB_SECURITY`, `GITHUB_OAUTH`) equal the
-   committed fixture;
- - in every agent file that carries both rules, the three governed GitHub
-   namespace rules (`GITHUB_OAUTH_*`, `GITHUB_CODE_REVIEWER_*`,
-   `GITHUB_SECURITY_*`) follow `GITHUB_*` (last-match-wins order), and no
-   root `GITHUB_*` wildcard can re-widen the namespace;
+ - the command and environment of the three remaining GitHub servers
+   (`GITHUB`, `GITHUB_CODE_REVIEWER`, `GITHUB_OAUTH`) equal the committed
+   fixture;
+ - in every agent file that carries both rules, the two governed GitHub
+   namespace rules (`GITHUB_OAUTH_*`, `GITHUB_CODE_REVIEWER_*`) follow
+   `GITHUB_*` (last-match-wins order), and no root `GITHUB_*` wildcard can
+   re-widen the namespace;
  - since #576 (MADR-0036) the ordered per-agent `GITHUB_OAUTH_<tool>`
    denies come from ONE shared table (`GITHUB_OAUTH_DENY_TOOLS`, 2 / 11 /
    13 tools), are required verbatim after `GITHUB_OAUTH_*: allow`, are
    bound by name to the committed v2.2.0 tool inventory fixture, and
-   representative tool IDs of all four GitHub namespaces resolve per agent
-   by last-match-wins over the ordered rules.
+   representative tool IDs of the remaining GitHub namespaces resolve per
+   agent by last-match-wins over the ordered rules.
 
 Usage: check_coach_exclusivity.py [REPO_ROOT]
 """
@@ -130,11 +129,6 @@ NAMESPACE_POLICIES = {
         "keys": ("BROWSER_*",),
         "allow_agents": frozenset({"developer.md", "devops.md"}),
         "provenance": "#207 (MADR-0009)",
-    },
-    "GITHUB_SECURITY": {
-        "keys": ("GITHUB_SECURITY_*",),
-        "allow_agents": frozenset({"cyber-security.md"}),
-        "provenance": "#252 (MADR-0011)",
     },
     # #365 (audit finding D2, MADR-0008): the OpenRouter MCP namespace is
     # @architect/@coach-only (model selection/evals) and the code-reviewer
@@ -168,18 +162,6 @@ NAMESPACE_POLICIES = {
         "provenance": "#573 (MADR-0035); #576 (MADR-0036)",
     },
 }
-
-# The five agent files that allow GITHUB_* (the base token-based server) and,
-# since #576, GITHUB_OAUTH_*. coach.md and code-reviewer.md deny both.
-GITHUB_ALLOW_AGENT_FILES = frozenset(
-    {
-        "architect.md",
-        "cyber-security.md",
-        "developer.md",
-        "devops.md",
-        "scrum-master.md",
-    }
-)
 
 # #576 (MADR-0036): the approved ordered GITHUB_OAUTH tool deny table — the
 # single gate-9 SSOT for the per-agent OAuth tool denies (written after the
@@ -232,9 +214,11 @@ GITHUB_SERVERS_FIXTURE = "github-mcp-servers.json"
 GITHUB_SERVERS = (
     "GITHUB",
     "GITHUB_CODE_REVIEWER",
-    "GITHUB_SECURITY",
     "GITHUB_OAUTH",
 )
+# #581 (MADR-0037): retired namespace prefix — absence is asserted in the mcp
+# block, the root permission object and every agent front-matter.
+GITHUB_SECURITY_PREFIX = "GITHUB_SECURITY"
 
 # Governed partial-allow postures (#252, MADR-0011 C3):
 # namespace -> agent file -> tool-level permission keys required verbatim
@@ -290,18 +274,17 @@ REQUIRED_DENY_POLICIES: dict[str, dict[str, tuple[str, ...]]] = {
     },
 }
 
-# #576 (MADR-0036): the three governed GitHub namespace wildcard rules that
-# must follow `GITHUB_*` in every agent file that carries both (regardless of
-# the GITHUB_* value — a misplaced line would reopen a governed namespace).
+# #576 (MADR-0036): the two governed GitHub namespace wildcard rules that must
+# follow `GITHUB_*` in every agent file that carries both (regardless of the
+# GITHUB_* value — a misplaced line would reopen a governed namespace).
 GITHUB_ORDER_GOVERNED_KEYS = (
     "GITHUB_OAUTH_*",
     "GITHUB_CODE_REVIEWER_*",
-    "GITHUB_SECURITY_*",
 )
 
 # #576 (MADR-0036): representative tool IDs resolved by last-match-wins over
-# all four GitHub namespaces per agent. Per-agent GITHUB_OAUTH deny tools are
-# added to these probes so every required tool deny is resolution-checked.
+# the remaining GitHub namespaces per agent. Per-agent GITHUB_OAUTH deny tools
+# are added to these probes so every required tool deny is resolution-checked.
 GITHUB_RESOLUTION_PROBES = (
     "GITHUB_issue_read",
     "GITHUB_issue_write",
@@ -312,7 +295,6 @@ GITHUB_RESOLUTION_PROBES = (
     "GITHUB_CODE_REVIEWER_issue_read",
     "GITHUB_CODE_REVIEWER_pull_request_review_write",
     "GITHUB_CODE_REVIEWER_issue_write",
-    "GITHUB_SECURITY_list_secret_scanning_alerts",
 )
 
 
@@ -538,8 +520,8 @@ def load_github_servers_fixture(
     if set(servers) != set(GITHUB_SERVERS):
         failures.append(
             f"{rel}: fixture servers must be exactly {sorted(GITHUB_SERVERS)} "
-            f"(#573 — command+environment pin of the three untouched servers "
-            f"and GITHUB_OAUTH); found {sorted(servers)}"
+            f"(#573/#581 — command+environment pin of the three remaining "
+            f"GitHub servers); found {sorted(servers)}"
         )
         return None
     parsed: dict[str, dict[str, object]] = {}
@@ -603,7 +585,7 @@ def check_github_servers_fixture(
     failures: list[str],
     servers: dict[str, dict[str, object]] | None,
 ) -> None:
-    """Pin command and environment of all four GitHub servers (#573 AC1/AC2)."""
+    """Pin command and environment of the three remaining GitHub servers (#573 AC1/AC2)."""
     if servers is None:
         return
     for name in GITHUB_SERVERS:
@@ -744,12 +726,43 @@ def check_global_baseline(root: Path, failures: list[str]) -> None:
             f"match and could re-widen the governed GITHUB namespaces "
             f"(#573, MADR-0035 C6); found {permission['GITHUB_*']!r}"
         )
+    # #581 (MADR-0037): GITHUB_SECURITY is retired — no root permission key
+    # may carry the retired prefix (wildcard or tool-level).
+    retired_keys = sorted(
+        key
+        for key in permission
+        if key == GITHUB_SECURITY_PREFIX
+        or key.startswith(f"{GITHUB_SECURITY_PREFIX}_")
+    )
+    for key in retired_keys:
+        failures.append(
+            f"{rel}: retired permission key '{key}' must be removed — the "
+            f"GITHUB_SECURITY namespace is retired (#581, MADR-0037)"
+        )
     # #500: the Coach MCP topology is part of the invariant — a permission-only
     # gate cannot see an all-disabled or duplicated COACH server set.
     mcp = data.get("mcp")
     if not isinstance(mcp, dict):
         failures.append(f"{rel}: missing root 'mcp' object")
         return
+    # #581 (MADR-0037): GITHUB_SECURITY is retired — no server entry may carry
+    # the retired prefix in the mcp block.
+    for name in sorted(mcp):
+        if name == GITHUB_SECURITY_PREFIX or name.startswith(
+            f"{GITHUB_SECURITY_PREFIX}_"
+        ):
+            failures.append(
+                f"{rel}: retired mcp server '{name}' must be removed — the "
+                f"GITHUB_SECURITY namespace is retired (#581, MADR-0037)"
+            )
+    # #581 (MADR-0037): the GitHub server set is exactly the three remaining
+    # servers — a re-added fourth entry fails.
+    github_servers = sorted(name for name in mcp if name.startswith("GITHUB"))
+    if github_servers != sorted(GITHUB_SERVERS):
+        failures.append(
+            f"{rel}: mcp GitHub server set must be exactly "
+            f"{sorted(GITHUB_SERVERS)} (#581, MADR-0037); found {github_servers}"
+        )
     coach_servers = sorted(name for name in mcp if name.startswith("COACH"))
     if coach_servers != ["COACH_MAIN"]:
         failures.append(
@@ -772,14 +785,14 @@ def check_global_baseline(root: Path, failures: list[str]) -> None:
                 f"(#107 image policy, #500); found {command!r}"
             )
     # #573 (MADR-0035): exact argv + empty-override environment of the OAuth
-    # server, and the command+environment fixture pinning all four GitHub
-    # servers (the three untouched ones included).
+    # server, and the command+environment fixture pinning the three remaining
+    # GitHub servers.
     servers_fixture = load_github_servers_fixture(root, failures)
     check_github_servers_fixture(mcp, rel, failures, servers_fixture)
     check_github_oauth_server(mcp, rel, failures)
-    # #252/MADR-0011 C8: the GITHUB_SECURITY flag/toolset pin (2026-12-08
-    # audit — the accepted ADR's flag-validation clause had no machine check).
-    check_github_security_server(mcp, rel, failures)
+    # #581 (MADR-0037): GITHUB stays present with enabled exactly false as the
+    # rollback entry.
+    check_github_disabled_server(mcp, rel, failures)
     # #526/#528: the reviewer server reads issues and denies/excludes every
     # non-review write tool, bound to the committed inventory fixture.
     inventory = load_reviewer_inventory(root, failures)
@@ -797,67 +810,23 @@ def check_global_baseline(root: Path, failures: list[str]) -> None:
         )
 
 
-# #252 / MADR-0011 C8 (2026-12-08 audit): the GITHUB_SECURITY server flags are
-# part of the invariant. The exact toolset set subsumes C8's ban on the broad
-# `projects`/`discussions`/`all` toolsets.
-GITHUB_SECURITY_BINARY = "github-mcp-server"
-GITHUB_SECURITY_TOOLSETS = frozenset(
-    {"code_security", "secret_protection", "dependabot"}
-)
-
-
-def check_github_security_server(mcp: dict, rel: Path, failures: list[str]) -> None:
-    """Pin the GITHUB_SECURITY command flags (#252 / MADR-0011 C8)."""
-    server = mcp.get("GITHUB_SECURITY")
+# #581 (MADR-0037): GITHUB is disabled but kept as the rollback entry — the
+# entry must exist and its `enabled` must be exactly False.
+def check_github_disabled_server(mcp: dict, rel: Path, failures: list[str]) -> None:
+    """Assert GITHUB exists with enabled exactly false (#581, MADR-0037)."""
+    server = mcp.get("GITHUB")
     if not isinstance(server, dict):
         failures.append(
-            f"{rel}: mcp 'GITHUB_SECURITY' must exist (#252/MADR-0011 C8, "
-            f"security-alert triage server; audit 2026-12-08)"
+            f"{rel}: mcp 'GITHUB' must exist with enabled: false — it is kept "
+            f"disabled as the rollback entry (#581, MADR-0037); found missing"
         )
         return
-    if server.get("enabled") is not True:
+    enabled = server.get("enabled")
+    if enabled is not False:
+        found = "missing" if "enabled" not in server else repr(enabled)
         failures.append(
-            f"{rel}: mcp 'GITHUB_SECURITY' must be enabled: true — otherwise "
-            f"the security-alert surface is silently absent "
-            f"(#252/MADR-0011 C8; audit 2026-12-08)"
-        )
-    command = server.get("command")
-    if not isinstance(command, list):
-        failures.append(
-            f"{rel}: mcp 'GITHUB_SECURITY' command must be a list "
-            f"(#252/MADR-0011 C8; audit 2026-12-08)"
-        )
-        return
-    args = [arg for arg in command if isinstance(arg, str)]
-    if not any(Path(arg).name == GITHUB_SECURITY_BINARY for arg in args):
-        failures.append(
-            f"{rel}: mcp 'GITHUB_SECURITY' command must invoke a binary named "
-            f"'{GITHUB_SECURITY_BINARY}' (basename check — plain endswith "
-            f"accepts look-alikes; #252/MADR-0011 C8; audit 2026-12-08); "
-            f"found {command!r}"
-        )
-    toolsets = [arg for arg in args if arg.startswith("--toolsets=")]
-    if len(toolsets) != 1:
-        failures.append(
-            f"{rel}: mcp 'GITHUB_SECURITY' must carry exactly one "
-            f"'--toolsets=<csv>' argument (#252/MADR-0011 C8; audit "
-            f"2026-12-08); found {toolsets!r}"
-        )
-    else:
-        entries = toolsets[0].split("=", 1)[1].split(",")
-        if sorted(entries) != sorted(GITHUB_SECURITY_TOOLSETS):
-            failures.append(
-                f"{rel}: mcp 'GITHUB_SECURITY' --toolsets must be exactly "
-                f"{','.join(sorted(GITHUB_SECURITY_TOOLSETS))} (set equality; "
-                f"no extra, dropped or duplicate entry — the set pin subsumes "
-                f"the projects/discussions/all ban, #252/MADR-0011 C8; audit "
-                f"2026-12-08); found {toolsets[0]!r}"
-            )
-    if "--read-only" not in args:
-        failures.append(
-            f"{rel}: mcp 'GITHUB_SECURITY' must carry '--read-only' "
-            f"(#252/MADR-0011 C8 — load-bearing from the v2.3.0 pin, upstream "
-            f"#3887/#3888/#3889; audit 2026-12-08); found {command!r}"
+            f"{rel}: mcp 'GITHUB' must have enabled: false exactly (disabled "
+            f"rollback entry, #581, MADR-0037); found enabled {found}"
         )
 
 
@@ -1113,8 +1082,6 @@ def expected_github_permission(agent_name: str, tool_id: str) -> str:
             return "deny"
         tool = tool_id.removeprefix("GITHUB_CODE_REVIEWER_")
         return "deny" if tool in GITHUB_CODE_REVIEWER_DENY_SET else "allow"
-    if tool_id.startswith("GITHUB_SECURITY_"):
-        return "allow" if agent_name == "cyber-security.md" else "deny"
     if tool_id.startswith("GITHUB_OAUTH_"):
         if (
             agent_name
@@ -1128,12 +1095,13 @@ def expected_github_permission(agent_name: str, tool_id: str) -> str:
             else "allow"
         )
     if tool_id.startswith("GITHUB_"):
-        return "allow" if agent_name in GITHUB_ALLOW_AGENT_FILES else "deny"
+        # #581 (MADR-0037): GITHUB is disabled and every agent denies GITHUB_*.
+        return "deny"
     raise ValueError(f"not a GitHub tool ID: {tool_id}")
 
 
 def check_github_resolution(agent: Path, rel: Path, failures: list[str]) -> None:
-    """Resolve representative tool IDs per agent over all four GitHub namespaces."""
+    """Resolve representative tool IDs per agent over the remaining GitHub namespaces."""
     sequence = agent_rule_sequence(agent, ANY_RULE_RE)
     probes = list(GITHUB_RESOLUTION_PROBES)
     for tool in GITHUB_OAUTH_DENY_TOOLS.get(agent.name, ()):
@@ -1149,6 +1117,40 @@ def check_github_resolution(agent: Path, rel: Path, failures: list[str]) -> None
             )
 
 
+RETIRED_GITHUB_SECURITY_KEY_RE = re.compile(
+    rf"^\s*({GITHUB_SECURITY_PREFIX}[A-Za-z0-9_*]*)\s*:", re.MULTILINE
+)
+
+
+def check_github_retired_absent(agent: Path, rel: Path, failures: list[str]) -> None:
+    """Assert no retired security-namespace key exists in an agent front-matter (#581)."""
+    text = agent.read_text(encoding="utf-8")
+    match = FRONT_MATTER_RE.match(text)
+    if not match:
+        return
+    for key in RETIRED_GITHUB_SECURITY_KEY_RE.findall(match.group(1)):
+        failures.append(
+            f"{rel}: retired permission key '{key}' must be removed — the "
+            f"GITHUB_SECURITY namespace is retired (#581, MADR-0037)"
+        )
+
+
+def check_github_wildcard_denied(agent: Path, rel: Path, failures: list[str]) -> None:
+    """Assert the agent carries 'GITHUB_*: deny' and never allows it (#581)."""
+    sequence = agent_rule_sequence(agent, ANY_RULE_RE)
+    values = [value for key, value in sequence if key == "GITHUB_*"]
+    if not values:
+        failures.append(
+            f"{rel}: must carry 'GITHUB_*: deny' — the disabled GITHUB rollback "
+            f"entry stays denied in every agent (#581, MADR-0037)"
+        )
+    elif any(value != "deny" for value in values):
+        failures.append(
+            f"{rel}: 'GITHUB_*' must be 'deny' — no agent file may carry a "
+            f"'GITHUB_*: allow' rule (#581, MADR-0037)"
+        )
+
+
 def check_agent_specs(root: Path, failures: list[str]) -> None:
     """Explicit restatement everywhere; allow reserved to the whitelist agents."""
     agents_dir = root / "agents"
@@ -1162,6 +1164,8 @@ def check_agent_specs(root: Path, failures: list[str]) -> None:
         has_front_matter = bool(FRONT_MATTER_RE.match(text))
         check_github_rule_order(agent, rel, failures)
         check_github_resolution(agent, rel, failures)
+        check_github_retired_absent(agent, rel, failures)
+        check_github_wildcard_denied(agent, rel, failures)
         for namespace, policy in NAMESPACE_POLICIES.items():
             rules = agent_rules(agent, namespace_key_re(namespace))
             if not rules and not has_front_matter:
@@ -1251,18 +1255,19 @@ def main(argv: list[str]) -> int:
         f"{agent_count} agent spec(s) verified — COACH_* is @coach-only "
         f"(#150, single COACH_MAIN server #500), BROWSER_* is "
         f"@developer/@devops-only (#207), "
-        f"GITHUB_SECURITY_* is @cyber-security-only (#252, MADR-0011, server "
-        f"flags/toolsets pinned per C8), "
         f"OPENROUTER_* is @architect/@coach-only and GITHUB_CODE_REVIEWER_* "
         f"is @code-reviewer-only (#365, MADR-0008; formal-review-only surface "
         f"with the 15 ordered deny/exclude tools, bound v2.2.0 fixture and "
         f"flags pinned per #526/#528), GITHUB_OAUTH_* is allowed to the five "
-        f"GITHUB_* agents (#573/MADR-0035, #576/MADR-0036; governed rule order "
-        f"after GITHUB_*, ordered per-agent tool denies bound to the pinned "
-        f"v2.2.0 inventory, last-match-wins resolution, exact argv and "
-        f"empty-override environment pinned, four-server command/environment "
-        f"fixture); the GITHUB_ACTIONS and GITHUB_PROJECTS namespaces retired "
-        f"with their servers (MADR-0022, #401 / #400)"
+        f"agents (#573/MADR-0035, #576/MADR-0036; governed rule order after "
+        f"GITHUB_*, ordered per-agent tool denies bound to the pinned v2.2.0 "
+        f"inventory, last-match-wins resolution, exact argv and empty-override "
+        f"environment pinned, three-entry command/environment fixture), GITHUB "
+        f"is disabled ('enabled': false) as the rollback entry with GITHUB_*: "
+        f"deny in every agent and the security-alert namespace retired with "
+        f"prefix absence asserted (#581/MADR-0037); the GITHUB_ACTIONS and "
+        f"GITHUB_PROJECTS namespaces retired with their servers "
+        f"(MADR-0022, #401 / #400)"
     )
     return 0
 

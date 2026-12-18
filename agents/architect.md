@@ -11,10 +11,11 @@ permission:
   # widen the posture). Re-stating the mirrored tiers is now the defect; the
   # root block is the single source of truth (MADR-0004 five-file mirroring
   # superseded by root inheritance per #340; enforced by Gate 16).
-  GITHUB_*: allow
-  # #573 (MADR-0035): OAuth evaluation server — @architect-only. Written
-  # AFTER the GITHUB_* allow (last-match-wins): a deny/allow placed before it
-  # resolves to the GITHUB_* value.
+  GITHUB_*: deny
+  # #573 (MADR-0035) / #576 (MADR-0036) / #581 (MADR-0037): the token-based
+  # GITHUB server is disabled (enabled: false, rollback entry; full revert of
+  # #581 is the rollback) and GITHUB_* is deny in every agent. GITHUB_OAUTH is
+  # allowed to the five agents; written AFTER GITHUB_* (last-match-wins).
   GITHUB_OAUTH_*: allow
   # #576 (MADR-0036): ordered OAuth tool denies (after the allow,
   # last-match-wins) — account-wide grant bounded by the approved table.
@@ -22,10 +23,8 @@ permission:
   GITHUB_OAUTH_fork_repository: deny
   GITHUB_CODE_REVIEWER_*: deny
   # MADR-0022 (#401): the GITHUB_ACTIONS MCP namespace is retired (CI triage
-  # re-homed on the pinned gh CLI). Zero access to the security-alert
-  # namespace (explicit deny backstops the global default-deny baseline,
-  # opencode.jsonc permission GITHUB_SECURITY_*: deny).
-  GITHUB_SECURITY_*: deny
+  # re-homed on the pinned gh CLI); the security-alert namespace is retired
+  # by #581/MADR-0037 (gate 9 asserts its absence by prefix).
   # 108/#150: Coach MCP is @coach-only (SoD) — these explicit denies backstop the
   # global default-deny baseline (opencode.jsonc permission COACH_*_*: deny);
   # @architect keeps OPENROUTER_* (model selection/evals)

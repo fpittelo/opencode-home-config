@@ -31,8 +31,9 @@ permission:
     # `ls *` allows above would otherwise override the root deny tail.
     "*/.config/opencode*": deny
   GITHUB_*: deny
-  # #573 (MADR-0035) / #576 (MADR-0036): GITHUB_OAUTH is denied for
-  # @code-reviewer (separation of duties).
+  # #573 (MADR-0035) / #576 (MADR-0036) / #581 (MADR-0037): GITHUB_OAUTH is
+  # denied for @code-reviewer (separation of duties); the GITHUB server is
+  # disabled (rollback entry), the security-alert namespace retired.
   GITHUB_OAUTH_*: deny
   GITHUB_CODE_REVIEWER_*: allow
   # #526/#528 (MADR-0022 addenda 2026-12-13 / 2026-12-17): the reviewer
@@ -65,10 +66,8 @@ permission:
   GITHUB_CODE_REVIEWER_create_repository: deny
   GITHUB_CODE_REVIEWER_fork_repository: deny
   # MADR-0022 (#401): the GITHUB_ACTIONS MCP namespace is retired (CI triage
-  # re-homed on the pinned gh CLI). Zero access to the security-alert
-  # namespace (explicit deny backstops the global default-deny baseline,
-  # opencode.jsonc permission GITHUB_SECURITY_*: deny).
-  GITHUB_SECURITY_*: deny
+  # re-homed on the pinned gh CLI); the security-alert namespace is retired
+  # by #581/MADR-0037 (gate 9 asserts its absence by prefix).
   # 108/#150: Coach MCP is @coach-only (SoD) — these explicit denies backstop the
   # global default-deny baseline (opencode.jsonc permission COACH_*_*: deny);
   # OPENROUTER MCP is @architect/@coach-only.
@@ -134,7 +133,7 @@ You strictly adhere to `home-governance` as the single source of truth (SSOT).
    - A merge may proceed **only** after a formal `APPROVE` decision is recorded via `GITHUB_CODE_REVIEWER_pull_request_review_write` with the verified `commitID`. A plain comment is **not** an approval.
    - **No inline comments:** submit atomically in one `method: "create"` call carrying `event: "APPROVE" | "REQUEST_CHANGES"` and `commitID: <verified head SHA>`.
    - **Inline comments:** retain the pending path — `method: "create"` → `GITHUB_CODE_REVIEWER_add_comment_to_pending_review` → `method: "submit_pending"` with `event`.
-   - Submit all review decisions **exclusively** through `GITHUB_CODE_REVIEWER_*` tools; the generic `GITHUB_*` and `GITHUB_OAUTH_*` servers are denied for this identity.
+   - Submit all review decisions **exclusively** through `GITHUB_CODE_REVIEWER_*` tools; the disabled `GITHUB` server and `GITHUB_OAUTH_*` are denied for this identity.
 7. **Static/Diff Audits (MADR-0008, #194):** every review verifies CVE & secret gate results (CI evidence); gate gaps coordinated with `@devops`.
 
 ---

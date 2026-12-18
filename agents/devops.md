@@ -21,10 +21,13 @@ permission:
   # the deny tail, it would trip the #340 duplicate-root defect (C3). The
   # tightening taken instead is the root tail's `podman system service*` /
   # `podman machine*` deny (C1/C2).
-  GITHUB_*: allow
-  # #573 (MADR-0035) / #576 (MADR-0036): GITHUB_OAUTH is allowed to the five
-  # GITHUB_* agents; written AFTER GITHUB_* (last-match-wins). Ordered tool
-  # denies follow the allow — account-wide grant bounded by the approved table.
+  GITHUB_*: deny
+  # #573 (MADR-0035) / #576 (MADR-0036) / #581 (MADR-0037): the token-based
+  # GITHUB server is disabled (enabled: false, rollback entry; full revert of
+  # #581 is the rollback) and GITHUB_* is deny in every agent. GITHUB_OAUTH is
+  # allowed to the five agents; written AFTER GITHUB_* (last-match-wins).
+  # Ordered tool denies follow the allow — account-wide grant bounded by the
+  # approved table.
   GITHUB_OAUTH_*: allow
   GITHUB_OAUTH_create_repository: deny
   GITHUB_OAUTH_fork_repository: deny
@@ -35,7 +38,8 @@ permission:
   # actions_run_trigger equivalent) as a bash-map allow appended after the
   # root deny tail (last-match-wins); the C5 destructive/bypass set
   # (gh run delete / gh cache delete / gh auth / gh api) stays denied.
-  # GITHUB_SECURITY_* is @cyber-security-only (C2).
+  # The security-alert namespace is retired by #581/MADR-0037 (absence
+  # asserted by gate 9).
   bash:
     # MADR-0022 (#401, C6): @devops-only write carve-out — agent rules append
     # AFTER the root deny tail (last-match-wins), so these allows re-enable
@@ -44,7 +48,6 @@ permission:
     "gh workflow *": allow
     "gh run cancel*": allow
     "gh run rerun*": allow
-  GITHUB_SECURITY_*: deny
   # 108/#150: Coach MCP is @coach-only (SoD) — these explicit denies backstop the
   # global default-deny baseline (opencode.jsonc permission COACH_*_*: deny);
   # OPENROUTER MCP is @architect/@coach-only.

@@ -8,14 +8,11 @@ permission:
   write: deny
   bash: deny
   GITHUB_*: deny
-  # #573 (MADR-0035) / #576 (MADR-0036): GITHUB_OAUTH is denied for @coach.
+  # #573 (MADR-0035) / #576 (MADR-0036) / #581 (MADR-0037): GITHUB_OAUTH is
+  # denied for @coach; the GITHUB server is disabled (rollback entry), the
+  # security-alert namespace is retired, and GITHUB_* is deny in every agent.
   GITHUB_OAUTH_*: deny
   GITHUB_CODE_REVIEWER_*: deny
-  # MADR-0022 (#401): the GITHUB_ACTIONS MCP namespace is retired (CI triage
-  # re-homed on the pinned gh CLI). Zero access to the security-alert
-  # namespace (explicit deny backstops the global default-deny baseline,
-  # opencode.jsonc permission GITHUB_SECURITY_*: deny).
-  GITHUB_SECURITY_*: deny
   # 108: space-free server name (COACH_MAIN); wildcard patterns match the
   # namespaced tool names (e.g. COACH_MAIN_intervals_*). Full Coach access.
   # 150: @coach is the ONLY agent with COACH_* allows — the global default-deny

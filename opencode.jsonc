@@ -65,6 +65,10 @@
     // milliseconds vs ~0.6 s per container spawn (2x per session, #106 baseline).
     // Default toolsets kept intentionally (no --toolsets flag): upstream defaults
     // already match the SCRUM set (#106 baseline).
+    // #581 (MADR-0037): disabled-but-present rollback entry — gate 9 pins
+    // enabled: false and github-mcp-servers.json pins the unchanged command and
+    // environment. Rollback is a full revert of the #581 squash commit, not an
+    // enabled flip (agents keep GITHUB_*: deny and the gate fails).
     "GITHUB": {
       "type": "local",
       "command": [
@@ -74,13 +78,14 @@
       "environment": {
         "GITHUB_PERSONAL_ACCESS_TOKEN": "{env:GITHUB_PERSONAL_ACCESS_TOKEN}"
       },
-      "enabled": true
+      "enabled": false
     },
     // AC2 (#83): this second github-mcp-server instance is necessary, not redundant —
     // it authenticates as the separate @devfpittelo identity via
     // {env:GITHUB_TOKEN_CODE_REVIEWER} so @code-reviewer can approve PRs under
-    // separation-of-duties (SoD). The primary GITHUB server acts as @fpittelo, and
-    // one server instance can only carry one token/identity.
+    // separation-of-duties (SoD). The primary GITHUB server (disabled since #581,
+    // MADR-0037, kept as rollback entry) acts as @fpittelo, and one server instance
+    // can only carry one token/identity.
     // #109: native binary transport (same pinned build as GITHUB, installed by
     // install.sh). #107 toolset restriction preserved on the binary transport.
     // #526/#528 (MADR-0022 addenda 2026-12-13 / 2026-12-17): the `issues`
@@ -103,8 +108,8 @@
     // 2.3.0 statements are release-note-derived, not probe-derived. Re-open
     // triggers: any pin bump, --features (especially pull_request_artifacts),
     // any flag change, toolset add/remove or upstream composition change; a
-    // future pin bump must also re-verify GITHUB_SECURITY --read-only and that
-    // server's inventory in the same PR.
+    // future pin bump must re-verify the reviewer inventory in the same PR
+    // (GITHUB_SECURITY is retired — MADR-0037, #581).
     "GITHUB_CODE_REVIEWER": {
       "type": "local",
       "command": [
@@ -117,28 +122,11 @@
       },
       "enabled": true
     },
-    // #252 (MADR-0011): security-alert triage server (C2) — code scanning,
-    // secret scanning, and dependabot alerts, launched with --read-only so
-    // write operations are impossible at the process level. @cyber-security
-    // holds the namespace exclusively (raw secret payloads must be redacted
-    // before recording in issue/PR threads); every other agent denies it.
-    // projects/discussions toolsets rejected per C9 (YAGNI #180) — no broad
-    // `project` PAT scope on the host credential.
-    "GITHUB_SECURITY": {
-      "type": "local",
-      "command": [
-        "{env:HOME}/.local/bin/github-mcp-server",
-        "stdio",
-        "--toolsets=code_security,secret_protection,dependabot",
-        "--read-only"
-      ],
-      "environment": {
-        "GITHUB_PERSONAL_ACCESS_TOKEN": "{env:GITHUB_PERSONAL_ACCESS_TOKEN}"
-      },
-      "enabled": true
-    },
-    // #573 (MADR-0035): OAuth evaluation server alongside the three untouched
-    // token-based servers. No token is configured: the official release binary
+    // #573 (MADR-0035) / #576 (MADR-0036) / #581 (MADR-0037): one of the two
+    // enabled GitHub MCP servers (with GITHUB_CODE_REVIEWER); the token-based
+    // GITHUB entry above is disabled and kept as the rollback entry, and the
+    // security-alert server is retired (absence asserted by gate 9).
+    // No token is configured: the official release binary
     // carries the registered OAuth application, the first tool call opens the
     // login and the token stays in memory only. The empty
     // GITHUB_PERSONAL_ACCESS_TOKEN override is normative — OpenCode adds this
@@ -270,15 +258,10 @@
     // re-allow in their specs and every other SCRUM agent re-states the deny
     // explicitly (defense in depth, #150 pattern).
     "BROWSER_*": "deny",
-    // #252 (MADR-0011): global default-deny baseline for the security-alert
-    // GitHub MCP namespace — built-in subagents (explore, general, task) and
-    // any unconfigured persona inherit zero access. @cyber-security
-    // re-allows GITHUB_SECURITY_* in its spec; every other SCRUM agent
-    // re-states the deny explicitly (defense in depth, #150 pattern).
     // (The GITHUB_ACTIONS namespace retired with its server — MADR-0022,
     // #401: CI triage is re-homed on the pinned gh CLI under the bash
-    // permission.bash deny tail below, Gate 16.)
-    "GITHUB_SECURITY_*": "deny",
+    // permission.bash deny tail below, Gate 16. GITHUB_SECURITY is retired
+    // by #581/MADR-0037; gate 9 asserts its absence by prefix.)
     // #365 (audit finding D2, MADR-0008): global default-deny baseline for
     // the OpenRouter MCP and code-reviewer GitHub namespaces — built-in
     // subagents (explore, general, task) and any unconfigured persona
@@ -289,10 +272,10 @@
     // OPENROUTER_<tool> and permission globs are case-sensitive on Linux.
     "OPENROUTER_*": "deny",
     "GITHUB_CODE_REVIEWER_*": "deny",
-    // #573 (MADR-0035): global default-deny baseline for the GITHUB_OAUTH
-    // namespace — only @architect re-allows it in its spec (rule written after
-    // GITHUB_*: allow, last-match-wins); the other six agents restate the deny
-    // explicitly (defense in depth, #150 pattern).
+    // #573 (MADR-0035) / #576 (MADR-0036): global default-deny baseline for
+    // the GITHUB_OAUTH namespace — five agents re-allow it in their specs
+    // (rule written after GITHUB_*: deny, last-match-wins); the other two
+    // agents restate the deny explicitly (defense in depth, #150 pattern).
     "GITHUB_OAUTH_*": "deny",
     // #372 (audit finding C4, MADR-0008): root read/edit baselines. Same
     // inheritance argument as #340's bash dedup: agents inherit the root

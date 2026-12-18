@@ -14,8 +14,6 @@ designated whitelist agents:
                     the COACH_DEV_*/COACH_QA_* toggle keys retired, #500)
   BROWSER_*         key BROWSER_*, allow only developer.md + devops.md
                     (#207 AC3, MADR-0009)
-  GITHUB_SECURITY_* key GITHUB_SECURITY_*, allow only cyber-security.md
-                    (#252, MADR-0011 C2)
   openrouter_*      key OPENROUTER_*, allow only architect.md + coach.md
                     (#365, MADR-0008 — audit finding D2; key case renamed
                     from openrouter_* by #510 — the key IS the /mcps display
@@ -25,10 +23,19 @@ designated whitelist agents:
   GITHUB_OAUTH_*    key GITHUB_OAUTH_*, allow architect.md, cyber-security.md,
                     developer.md, devops.md, scrum-master.md (#573/MADR-0035,
                     five-agent access #576/MADR-0036 — OAuth server; rule
-                    order after GITHUB_* for all three governed GitHub
-                    namespaces, ordered per-agent tool denies bound to the
-                    pinned v2.2.0 inventory, last-match-wins resolution,
-                    exact argv and empty-override environment pinned)
+                    order after GITHUB_* for both governed GitHub namespaces,
+                    ordered per-agent tool denies bound to the pinned v2.2.0
+                    inventory, last-match-wins resolution, exact argv and
+                    empty-override environment pinned)
+
+#581 (MADR-0037) step 2: GITHUB stays present with enabled: false as the
+rollback entry (removed entry, enabled: true and a missing key each fail);
+GITHUB_SECURITY is retired — absent by prefix from the mcp block, the root
+permission object and every agent front-matter (wildcard and tool-level keys
+included); no agent file carries a `GITHUB_*: allow` rule; the gate and
+fixture server set is exactly the three remaining GitHub servers (GITHUB,
+GITHUB_CODE_REVIEWER, GITHUB_OAUTH — a fourth entry fails); and representative
+`GITHUB_<tool>` IDs resolve to deny for every agent.
 
 Cases are parametrized over all governed namespaces (subTest) against a combined
 multi-namespace fixture, so a namespace must be enforced on its own merits —
@@ -47,15 +54,6 @@ exclusivity gate and its ci.yml twin).
 The GITHUB_PROJECTS namespace retired with MADR-0022 (#400): the Projects v2
 MCP server, its root baseline and the governed partial allow are removed —
 no replacement surface exists (doc-only retirement).
-
-The gate also pins the GITHUB_SECURITY server flags (#252/MADR-0011 C8,
-2026-12-08 audit): the server exists enabled, its binary basename is exactly
-``github-mcp-server``, it carries exactly one ``--toolsets=`` argument whose
-comma-split value as a SET equals code_security/secret_protection/dependabot
-(reorder passes, extra/dropped/duplicate entries fail), and it carries
-``--read-only``. Dedicated negative cases cover each mutation plus the
-removed-server case; two positive controls prove the valid config and a
-reordered toolset value pass.
 
 The GITHUB_CODE_REVIEWER write-surface reduction is pinned the same way (#528
 Option 1, #563, MADR-0022 addendum 2026-12-17): the server exists enabled,
@@ -107,10 +105,6 @@ NAMESPACE_CASES = {
         ("BROWSER_*",),
         ("developer.md", "devops.md"),
     ),
-    "GITHUB_SECURITY": (
-        ("GITHUB_SECURITY_*",),
-        ("cyber-security.md",),
-    ),
     "OPENROUTER": (
         ("OPENROUTER_*",),
         ("architect.md", "coach.md"),
@@ -131,13 +125,6 @@ NAMESPACE_CASES = {
         ),
     ),
 }
-
-# #573 / #576: the five agent files whose GITHUB_* rule is an allow (the other
-# two deny GITHUB_*). In these five, GITHUB_OAUTH_* must follow GITHUB_*
-# (last-match-wins) and the order of the governed namespace rules matters.
-GITHUB_ALLOW_AGENTS = frozenset(
-    {"architect", "cyber-security", "developer", "devops", "scrum-master"}
-)
 
 # #576 (MADR-0036): approved ordered GITHUB_OAUTH tool deny table (2 / 11 / 13).
 GITHUB_OAUTH_DENY_TOOLS = {
@@ -324,11 +311,9 @@ def valid_permission() -> dict[str, str]:
 
 def valid_agent_rules(name: str) -> dict[str, str]:
     """Per-agent posture: allow iff whitelist agent, plus partial-allow keys."""
-    # #573: the GITHUB_* rule comes first so GITHUB_OAUTH_* follows it in the
-    # five allow files (last-match-wins order).
-    rules: dict[str, str] = {
-        "GITHUB_*": "allow" if name in GITHUB_ALLOW_AGENTS else "deny"
-    }
+    # #581 (MADR-0037): GITHUB is disabled; every agent denies GITHUB_* and
+    # the governed GitHub namespace rules follow it (last-match-wins order).
+    rules: dict[str, str] = {"GITHUB_*": "deny"}
     for keys, allow_agents in NAMESPACE_CASES.values():
         value = "allow" if f"{name}.md" in allow_agents else "deny"
         for key in keys:
@@ -348,19 +333,9 @@ def valid_agent_rules(name: str) -> dict[str, str]:
     return rules
 
 
-# Exact GITHUB_SECURITY command from opencode.jsonc (#252/MADR-0011 C8): the
-# pinned binary, stdio transport, the three alert toolsets, and --read-only.
-GITHUB_SECURITY_COMMAND = (
-    "{env:HOME}/.local/bin/github-mcp-server",
-    "stdio",
-    "--toolsets=code_security,secret_protection,dependabot",
-    "--read-only",
-)
-
-
 def valid_mcp() -> dict[str, object]:
-    """Canonical MCP topology: COACH_MAIN, GITHUB, GITHUB_SECURITY, reviewer,
-    GITHUB_OAUTH, OpenRouter."""
+    """Canonical MCP topology: COACH_MAIN, disabled GITHUB rollback entry,
+    reviewer, GITHUB_OAUTH, OpenRouter (#581/MADR-0037: GITHUB_SECURITY retired)."""
     return {
         "GITHUB": {
             "type": "local",
@@ -371,7 +346,7 @@ def valid_mcp() -> dict[str, object]:
             "environment": {
                 "GITHUB_PERSONAL_ACCESS_TOKEN": "{env:GITHUB_PERSONAL_ACCESS_TOKEN}"
             },
-            "enabled": True,
+            "enabled": False,
         },
         "COACH_MAIN": {
             "type": "local",
@@ -383,14 +358,6 @@ def valid_mcp() -> dict[str, object]:
                 "--pull=missing",
                 "ghcr.io/fpittelo/coach:latest",
             ],
-            "enabled": True,
-        },
-        "GITHUB_SECURITY": {
-            "type": "local",
-            "command": list(GITHUB_SECURITY_COMMAND),
-            "environment": {
-                "GITHUB_PERSONAL_ACCESS_TOKEN": "{env:GITHUB_PERSONAL_ACCESS_TOKEN}"
-            },
             "enabled": True,
         },
         # #526: the reviewer server reads issues, denies every issue write.
@@ -451,7 +418,6 @@ def valid_github_servers_fixture() -> dict[str, object]:
     for name in (
         "GITHUB",
         "GITHUB_CODE_REVIEWER",
-        "GITHUB_SECURITY",
         "GITHUB_OAUTH",
     ):
         server = mcp[name]
@@ -731,151 +697,129 @@ class CoachServerTopologyTests(GateTestCase):
                 self.assert_gate_fails(proc, fragment)
 
 
-class GitHubSecurityFlagPinTests(GateTestCase):
-    """#252/MADR-0011 C8: the GITHUB_SECURITY flags are machine-pinned.
+class GitHubDisabledAndRetirementTests(GateTestCase):
+    """#581 (MADR-0037): disabled GITHUB rollback entry and retired namespace.
 
-    Audit 2026-12-08: nothing asserted --read-only or the toolset set, so a
-    config edit deleting either passed CI green.
+    The gate asserts GITHUB exists with enabled exactly false, no agent
+    carries a GITHUB_*: allow rule, GITHUB_SECURITY is absent by prefix from
+    the mcp block, root permissions and agent front-matter, the GitHub server
+    set and fixture hold exactly the three remaining servers, and
+    representative GITHUB_<tool> IDs resolve to deny for every agent.
     """
 
-    def run_with_server(self, server: object) -> subprocess.CompletedProcess[str]:
+    def test_valid_step_two_config_passes(self) -> None:
+        proc = run_checker(build_repo(valid_permission(), {}))
+        self.assertEqual(
+            proc.returncode,
+            0,
+            f"expected exit 0, got {proc.returncode}:\n{proc.stdout}{proc.stderr}",
+        )
+
+    def test_github_entry_mutations_fail(self) -> None:
+        for mutation in ("removed", "enabled-true", "missing-enabled"):
+            with self.subTest(mutation=mutation):
+                mcp = valid_mcp()
+                if mutation == "removed":
+                    del mcp["GITHUB"]
+                else:
+                    server = mcp["GITHUB"]
+                    assert isinstance(server, dict)
+                    if mutation == "enabled-true":
+                        server["enabled"] = True
+                    else:
+                        del server["enabled"]
+                proc = run_checker(build_repo(valid_permission(), {}, mcp=mcp))
+                self.assert_gate_fails(proc, "GITHUB", "enabled")
+
+    def test_retired_security_server_re_added_fails(self) -> None:
         mcp = valid_mcp()
-        if server is None:
-            del mcp["GITHUB_SECURITY"]
-        else:
-            mcp["GITHUB_SECURITY"] = server
-        return run_checker(build_repo(valid_permission(), {}, mcp=mcp))
-
-    def server_with(
-        self, command: list[str], enabled: bool = True
-    ) -> dict[str, object]:
-        server = valid_mcp()["GITHUB_SECURITY"]
-        assert isinstance(server, dict)
-        server["command"] = command
-        server["enabled"] = enabled
-        return server
-
-    def test_missing_read_only_flag_fails(self) -> None:
-        command = [arg for arg in GITHUB_SECURITY_COMMAND if arg != "--read-only"]
-        self.assert_gate_fails(
-            self.run_with_server(self.server_with(command)),
-            "GITHUB_SECURITY",
-            "--read-only",
-            "MADR-0011 C8",
-        )
-
-    def test_toolset_added_fails(self) -> None:
-        command = [
-            arg.replace(
+        mcp["GITHUB_SECURITY"] = {
+            "type": "local",
+            "command": [
+                "{env:HOME}/.local/bin/github-mcp-server",
+                "stdio",
                 "--toolsets=code_security,secret_protection,dependabot",
-                "--toolsets=code_security,secret_protection,dependabot,projects",
-            )
-            for arg in GITHUB_SECURITY_COMMAND
-        ]
-        self.assert_gate_fails(
-            self.run_with_server(self.server_with(command)),
-            "GITHUB_SECURITY",
-            "--toolsets",
-        )
+                "--read-only",
+            ],
+            "environment": {
+                "GITHUB_PERSONAL_ACCESS_TOKEN": "{env:GITHUB_PERSONAL_ACCESS_TOKEN}"
+            },
+            "enabled": True,
+        }
+        proc = run_checker(build_repo(valid_permission(), {}, mcp=mcp))
+        self.assert_gate_fails(proc, "GITHUB_SECURITY", "retired")
 
-    def test_toolset_dropped_fails(self) -> None:
-        command = [
-            arg.replace(
-                "--toolsets=code_security,secret_protection,dependabot",
-                "--toolsets=code_security,secret_protection",
-            )
-            for arg in GITHUB_SECURITY_COMMAND
-        ]
-        self.assert_gate_fails(
-            self.run_with_server(self.server_with(command)),
-            "GITHUB_SECURITY",
-            "--toolsets",
-        )
+    def test_retired_security_root_key_fails(self) -> None:
+        permission = valid_permission()
+        permission["GITHUB_SECURITY_*"] = "deny"
+        proc = run_checker(build_repo(permission, {}))
+        self.assert_gate_fails(proc, "GITHUB_SECURITY_*", "retired")
 
-    def test_toolset_duplicate_entry_fails(self) -> None:
-        command = [
-            arg.replace(
-                "--toolsets=code_security,secret_protection,dependabot",
-                "--toolsets=code_security,code_security,secret_protection,dependabot",
-            )
-            for arg in GITHUB_SECURITY_COMMAND
-        ]
-        self.assert_gate_fails(
-            self.run_with_server(self.server_with(command)),
-            "GITHUB_SECURITY",
-            "--toolsets",
-        )
+    def test_retired_security_agent_keys_fail(self) -> None:
+        for key in (
+            "GITHUB_SECURITY_*",
+            "GITHUB_SECURITY_list_secret_scanning_alerts",
+        ):
+            with self.subTest(key=key):
+                rules = valid_agent_rules("cyber-security")
+                rules[key] = "allow"
+                proc = run_checker(
+                    build_repo(valid_permission(), {"cyber-security": rules})
+                )
+                self.assert_gate_fails(proc, "cyber-security.md", key, "retired")
 
-    def test_missing_toolsets_argument_fails(self) -> None:
-        command = [
-            arg
-            for arg in GITHUB_SECURITY_COMMAND
-            if not arg.startswith("--toolsets=")
-        ]
-        self.assert_gate_fails(
-            self.run_with_server(self.server_with(command)),
-            "GITHUB_SECURITY",
-            "--toolsets",
-        )
+    def test_fixture_security_or_fourth_server_fails(self) -> None:
+        for extra in ("GITHUB_SECURITY", "GITHUB_FOURTH"):
+            with self.subTest(extra=extra):
+                fixture = valid_github_servers_fixture()
+                servers = fixture["servers"]
+                assert isinstance(servers, dict)
+                servers[extra] = {
+                    "command": [
+                        "{env:HOME}/.local/bin/github-mcp-server",
+                        "stdio",
+                    ],
+                    "environment": {},
+                }
+                proc = run_checker(
+                    build_repo(valid_permission(), {}, servers_fixture=fixture)
+                )
+                self.assert_gate_fails(proc, "github-mcp-servers.json", extra)
 
-    def test_two_toolsets_arguments_fail(self) -> None:
-        command = list(GITHUB_SECURITY_COMMAND) + [
-            "--toolsets=code_security,secret_protection,dependabot"
-        ]
-        self.assert_gate_fails(
-            self.run_with_server(self.server_with(command)),
-            "GITHUB_SECURITY",
-            "--toolsets",
-        )
+    def test_fourth_github_mcp_server_fails(self) -> None:
+        mcp = valid_mcp()
+        mcp["GITHUB_FOURTH"] = {
+            "type": "local",
+            "command": ["{env:HOME}/.local/bin/github-mcp-server", "stdio"],
+            "environment": {},
+            "enabled": True,
+        }
+        proc = run_checker(build_repo(valid_permission(), {}, mcp=mcp))
+        self.assert_gate_fails(proc, "GITHUB_FOURTH")
 
-    def test_wrong_binary_basename_fails(self) -> None:
-        command = [
-            arg.replace("github-mcp-server", "my-github-mcp-server")
-            for arg in GITHUB_SECURITY_COMMAND
-        ]
-        self.assert_gate_fails(
-            self.run_with_server(self.server_with(command)),
-            "GITHUB_SECURITY",
-            "github-mcp-server",
-        )
+    def test_github_wildcard_allow_reintroduced_fails(self) -> None:
+        for agent in AGENT_NAMES:
+            with self.subTest(agent=agent):
+                rules = valid_agent_rules(agent)
+                rules["GITHUB_*"] = "allow"
+                proc = run_checker(
+                    build_repo(valid_permission(), {agent: rules})
+                )
+                self.assert_gate_fails(proc, f"{agent}.md", "GITHUB_*", "deny")
 
-    def test_disabled_server_fails(self) -> None:
-        self.assert_gate_fails(
-            self.run_with_server(
-                self.server_with(list(GITHUB_SECURITY_COMMAND), enabled=False)
-            ),
-            "GITHUB_SECURITY",
-            "enabled",
-        )
+    def test_missing_github_wildcard_deny_fails(self) -> None:
+        rules = valid_agent_rules("coach")
+        del rules["GITHUB_*"]
+        proc = run_checker(build_repo(valid_permission(), {"coach": rules}))
+        self.assert_gate_fails(proc, "coach.md", "GITHUB_*")
 
-    def test_removed_server_fails(self) -> None:
-        self.assert_gate_fails(self.run_with_server(None), "GITHUB_SECURITY")
-
-    def test_valid_config_passes(self) -> None:
-        proc = self.run_with_server(
-            self.server_with(list(GITHUB_SECURITY_COMMAND))
+    def test_github_tool_level_allow_fails_resolution(self) -> None:
+        rules = valid_agent_rules("developer")
+        rules["GITHUB_issue_read"] = "allow"
+        proc = run_checker(
+            build_repo(valid_permission(), {"developer": rules})
         )
-        self.assertEqual(
-            proc.returncode,
-            0,
-            f"expected exit 0, got {proc.returncode}:\n{proc.stdout}{proc.stderr}",
-        )
-
-    def test_reordered_toolsets_pass(self) -> None:
-        """Set equality, not string equality (anti-brittleness guard, M1)."""
-        command = [
-            arg.replace(
-                "--toolsets=code_security,secret_protection,dependabot",
-                "--toolsets=code_security,dependabot,secret_protection",
-            )
-            for arg in GITHUB_SECURITY_COMMAND
-        ]
-        proc = self.run_with_server(self.server_with(command))
-        self.assertEqual(
-            proc.returncode,
-            0,
-            f"expected exit 0, got {proc.returncode}:\n{proc.stdout}{proc.stderr}",
-        )
+        self.assert_gate_fails(proc, "developer.md", "GITHUB_issue_read", "deny")
 
 
 class OpenRouterServerKeyTests(GateTestCase):
@@ -1319,8 +1263,9 @@ class GitHubOAuthServerPinTests(GateTestCase):
 
     AC1/AC2/AC4 and @cyber-security C1/C2/C6: exact argv (no other flag),
     exact one-key empty-override environment, agent rule order after
-    GITHUB_*, and a command+environment fixture pinning all four GitHub
-    servers.
+    GITHUB_*, and a command+environment fixture pinning the three remaining
+    GitHub servers (#581/MADR-0037: GITHUB disabled rollback entry,
+    GITHUB_CODE_REVIEWER and GITHUB_OAUTH).
     """
 
     def run_with_oauth(self, server: object) -> subprocess.CompletedProcess[str]:
@@ -1466,7 +1411,6 @@ class GitHubOAuthServerPinTests(GateTestCase):
             for key in (
                 "GITHUB_OAUTH_*",
                 "GITHUB_CODE_REVIEWER_*",
-                "GITHUB_SECURITY_*",
             ):
                 with self.subTest(agent=agent, key=key):
                     rules = valid_agent_rules(agent)
@@ -1494,7 +1438,7 @@ class GitHubOAuthServerPinTests(GateTestCase):
         proc = run_checker(build_repo(permission, {}))
         self.assert_gate_fails(proc, "GITHUB_*")
 
-    # --- AC1/AC2: command + environment fixture for all four servers ------
+    # --- AC1/AC2: command + environment fixture for the three servers ------
 
     def test_existing_server_command_or_environment_mutation_fails_fixture(
         self,
@@ -1502,7 +1446,6 @@ class GitHubOAuthServerPinTests(GateTestCase):
         mutations = (
             "GITHUB",
             "GITHUB_CODE_REVIEWER",
-            "GITHUB_SECURITY",
         )
         for name in mutations:
             with self.subTest(server=name, field="command"):
@@ -1559,7 +1502,7 @@ class GitHubOAuthToolDenyTests(GateTestCase):
     The approved deny table (2 / 11 / 13) is one gate-9 SSOT bound by name to
     the pinned v2.2.0 inventory; every deny must be written after the
     GITHUB_OAUTH_* allow (last-match-wins), and the gate resolves
-    representative tool IDs of all four GitHub namespaces per agent.
+    representative tool IDs of the remaining GitHub namespaces per agent.
     """
 
     def rules_with_inserted_denies(
