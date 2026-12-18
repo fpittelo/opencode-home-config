@@ -167,8 +167,8 @@ python3 harness/config-validation/test_check_dod_closeout_workflow.py || fail "t
 python3 harness/config-validation/test_dod_closeout_verifier.py || fail "test_dod_closeout_verifier.py failed"
 # gate 20 github-mcp-server installer + weekly timer invariants (#592,
 # MADR-0038): install.sh carries no github-mcp version or checksum literal and
-# calls the narrow installer; install-github-mcp.sh verifies checksum and build
-# attestation before extraction, locks and isolates the tool-list check,
+# calls the narrow installer; install-github-mcp.sh verifies the checksum before
+# extraction (no attestation step — residual R8 accepted), locks and isolates the tool-list check,
 # activates atomically with rollback copy and 0600 record; the weekly systemd
 # user timer runs only the installer and touches no credential, profile/config
 # or background service. Direct checker run: the negative-fixture suite is

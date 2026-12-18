@@ -62,8 +62,9 @@
     // ghcr.io/github/github-mcp-server@sha256:508a0857… (commit 85598ba6).
     // The binary is installed at ~/.local/bin/github-mcp-server by the narrow
     // installer install-github-mcp.sh (called by install.sh and a weekly
-    // systemd user timer): latest production release, checksum + build
-    // attestation verified, pre-activation tool-list check against the
+    // systemd user timer): latest production release, checksum verified
+    // against the release checksums file (no build attestation — accepted
+    // residual R8, MADR-0038), pre-activation tool-list check against the
     // committed inventory, atomic activation with rollback copy and local
     // record. No version pin lives in the repository. Native startup is
     // milliseconds vs ~0.6 s per container spawn (2x per session, #106 baseline).

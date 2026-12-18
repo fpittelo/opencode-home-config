@@ -289,6 +289,19 @@ class RealRepositoryControl(unittest.TestCase):
             with self.subTest(launcher=launcher):
                 self.assertIn(launcher, declared)
 
+    def test_installer_commands_are_inventoried_without_gh(self) -> None:
+        """#592: the installer's commands are declared; gh is not one of them."""
+        tools = {item["tool"] for item in checker.INVENTORY}
+        for tool in ("unshare", "flock", "python3"):
+            with self.subTest(tool=tool):
+                self.assertIn(tool, tools)
+        self.assertNotIn(
+            "gh",
+            tools,
+            "the installer verifies no build attestation and has no gh "
+            "dependency (residual R8, MADR-0038)",
+        )
+
     def test_git_identity_guard_is_inventoried(self) -> None:
         """#422: install.sh now invokes git — the inventory must say so."""
         entries = {item["tool"]: item for item in checker.INVENTORY}

@@ -19,10 +19,11 @@ ln -sfn "$SCRIPT_DIR/skills" "$DEST/skills"
 # 2. Install the latest production release of the native github-mcp-server
 #    binary via the narrow installer (MADR-0038, #592; MADR-0002 decision
 #    point 3 as amended). Supply-chain posture: latest non-prerelease release,
-#    checksum verified against the release checksums file AND build-attestation
-#    verified, pre-activation tool-list check against the committed inventory,
-#    atomic activation with rollback copy and local record. This file carries
-#    no version and no checksum for that binary; see install-github-mcp.sh.
+#    checksum verified against the release checksums file, pre-activation
+#    tool-list check against the committed inventory, atomic activation with
+#    rollback copy and local record (no build attestation — accepted residual
+#    R8, MADR-0038). This file carries no version and no checksum for that
+#    binary; see install-github-mcp.sh.
 bash "$SCRIPT_DIR/install-github-mcp.sh"
 
 # 3. Install pinned Herdr agent-runtime binary (MADR-0005, #148)

@@ -2,11 +2,11 @@
 # install-github-mcp.sh — narrow installer for github-mcp-server (#592, MADR-0038).
 #
 # Resolves the latest published production release of github/github-mcp-server,
-# verifies the Linux x86_64 tarball against the release checksums file AND its
-# GitHub build attestation (expected signer workflow and release tag), checks
-# the advertised tool lists of the three configured server commands against
-# the committed inventory in an isolated sandbox, then activates the new binary
-# atomically with a one-step rollback copy and a local record (mode 0600).
+# verifies the Linux x86_64 tarball against the release checksums file (exact
+# asset name; residual R8 of MADR-0038), checks the advertised tool lists of
+# the three configured server commands against the committed inventory in an
+# isolated sandbox, then activates the new binary atomically with a one-step
+# rollback copy and a local record (mode 0600).
 #
 # No credential is read or written, no profile or config file is modified and
 # no background service is touched. Called by the repository bootstrap and by
@@ -15,7 +15,6 @@ set -euo pipefail
 
 SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 UPSTREAM_REPO="github/github-mcp-server"
-SIGNER_WORKFLOW="github/github-mcp-server/.github/workflows/goreleaser.yml"
 ARTIFACT="github-mcp-server_Linux_x86_64.tar.gz"
 
 BIN_DIR="$HOME/.local/bin"
@@ -38,27 +37,6 @@ write_marker() {
     mv -f "$tmp" "$MARKER_PATH"
 }
 
-# Build-attestation verification is isolated in this one function so the
-# Product Owner decision on the attestation check (#592) can keep, drop or
-# conditionally apply it with a small change; it is called after the checksum
-# check and before extraction.
-verify_build_attestation() {
-    local tarball="$1"
-    if ! command -v gh >/dev/null 2>&1; then
-        log "gh not found — cannot verify the build attestation; keeping previous binary"
-        write_marker "gh not found — build attestation could not be verified"
-        exit 1
-    fi
-    log "verifying the build attestation of $ARTIFACT"
-    if ! gh attestation verify "$tarball" \
-        --repo "$UPSTREAM_REPO" \
-        --signer-workflow "$SIGNER_WORKFLOW" \
-        --source-ref "refs/tags/v${RELEASE_VERSION}"; then
-        log "build attestation verification failed or unavailable; keeping previous binary"
-        write_marker "build attestation verification failed or unavailable"
-        exit 1
-    fi
-}
 
 # Platform guard: the release artifact is Linux x86_64 only (VIDAR target).
 if [ "$(uname -s)/$(uname -m)" != "Linux/x86_64" ]; then
@@ -197,10 +175,7 @@ if ! printf '%s  %s\n' "$PUBLISHED_SHA256" "$TMP_DIR/$ARTIFACT" | sha256sum -c -
     exit 1
 fi
 
-# Verify the build attestation of the raw tarball with the expected signer
-# workflow and release tag; fail closed when gh cannot perform the check.
-verify_build_attestation "$TMP_DIR/$ARTIFACT"
-log "download verified against the same release checksums and build attestation (the reviewed inventory is the trust anchor)"
+log "download checksum-verified against the release checksums file (the reviewed inventory is the trust anchor)"
 
 EXTRACT_DIR="$TMP_DIR/extract"
 mkdir -p "$EXTRACT_DIR"
@@ -440,7 +415,6 @@ record = {
     "sha256": sha256,
     "asset": artifact,
     "source_tag": f"v{version}",
-    "attestation": "verified",
     "tool_lists": "matched",
     "installed_at": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
 }
@@ -458,4 +432,4 @@ mv -f "$STAGE_PATH" "$BIN_PATH"
 mv -f "$RECORD_TMP" "$RECORD_PATH"
 rm -f "$MARKER_PATH"
 
-log "installed github-mcp-server $RELEASE_VERSION at $BIN_PATH (checksum and attestation verified, tool lists matched, rollback copy at $ROLLBACK_PATH)"
+log "installed github-mcp-server $RELEASE_VERSION at $BIN_PATH (checksum verified, tool lists matched, rollback copy at $ROLLBACK_PATH)"

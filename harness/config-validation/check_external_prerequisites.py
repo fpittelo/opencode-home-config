@@ -67,11 +67,6 @@ INVENTORY: tuple[Mapping[str, str], ...] = (
         "guard": GUARD_PROVISIONED,
     },
     {
-        "tool": "gh",
-        "invoked_where": "install-github-mcp.sh build-attestation verification (gh attestation verify)",
-        "guard": GUARD_COMMAND_V,
-    },
-    {
         "tool": "unshare",
         "invoked_where": "install-github-mcp.sh network isolation for the pre-activation tool-list check",
         "guard": GUARD_COMMAND_V,
@@ -184,7 +179,7 @@ INVENTORY: tuple[Mapping[str, str], ...] = (
     },
     {
         "tool": "tar",
-        "invoked_where": "install-github-mcp.sh release archive extraction (after checksum and attestation)",
+        "invoked_where": "install-github-mcp.sh release archive extraction (after checksum verification)",
         "guard": GUARD_COREUTILS,
     },
     {

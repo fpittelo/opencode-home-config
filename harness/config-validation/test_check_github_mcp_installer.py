@@ -102,20 +102,25 @@ class InstallerCheckerTests(unittest.TestCase):
                     "timer",
                 )
 
-    def test_installer_missing_attestation_fails(self) -> None:
-        mutated = REAL_INSTALLER.replace(
-            "gh attestation verify", "echo skipped-attestation"
-        )
-        self.assert_fails(
-            run_checker(build_repo(installer=mutated)),
-            "gh attestation verify",
-        )
+    def test_attestation_step_or_gh_call_reintroduced_fails(self) -> None:
+        for label, line in (
+            ("attestation", 'verify() { gh attestation verify "$1"; }\n'),
+            ("gh-call", 'check() { gh release view; }\n'),
+        ):
+            with self.subTest(variant=label):
+                mutated = REAL_INSTALLER.replace(
+                    "set -euo pipefail\n", "set -euo pipefail\n" + line, 1
+                )
+                self.assert_fails(
+                    run_checker(build_repo(installer=mutated)),
+                    "no build attestation" if label == "attestation" else "must not call the gh command",
+                )
 
     def test_installer_verification_order_violation_fails(self) -> None:
         mutated = REAL_INSTALLER.replace(
-            'log "verifying the build attestation of $ARTIFACT"',
+            'PUBLISHED_SHA256="$(awk',
             'tar -xzf "$TMP_DIR/$ARTIFACT" -C "$TMP_DIR"\n'
-            'log "verifying the build attestation of $ARTIFACT"',
+            'PUBLISHED_SHA256="$(awk',
             1,
         )
         self.assert_fails(

@@ -2,12 +2,12 @@
 """Behavioral tests for install-github-mcp.sh and its install.sh wiring (#592).
 
 stdlib unittest only. No network: curl is stubbed to serve a local fixture
-release directory, gh and unshare are stubbed, and the candidate binary is a
-fake MCP stdio server that answers only initialize + tools/list. The tests
-cover success (atomic activation, rollback copy, 0600 record), rejected
-checksum, missing asset, failed attestation, missing gh, prerelease/draft/
-malformed tag, added/removed tool, missing network isolation, equal-version
-no-op, downgrade no-op, run lock, and the narrow installer/timer invariants.
+release directory, unshare is stubbed, and the candidate binary is a fake MCP
+stdio server that answers only initialize + tools/list. The tests cover
+success (atomic activation, rollback copy, 0600 record), rejected checksum,
+missing asset, prerelease/draft/malformed tag, added/removed tool, missing
+network isolation, equal-version no-op, downgrade no-op, run lock, and the
+narrow installer/timer invariants (no attestation step, no gh call).
 """
 from __future__ import annotations
 
@@ -16,6 +16,7 @@ import hashlib
 import io
 import json
 import os
+import re
 import shlex
 import shutil
 import stat
@@ -117,7 +118,6 @@ class InstallerTestBase(unittest.TestCase):
         self.marker_path = self.state_dir / "github-mcp-held-back"
 
         self.curl_log = self.root / "curl.log"
-        self.gh_log = self.root / "gh.log"
         self.unshare_log = self.root / "unshare.log"
         for tool in BASE_TOOLS:
             resolved = shutil.which(tool)
@@ -203,13 +203,7 @@ class InstallerTestBase(unittest.TestCase):
         )
         return {"sha256": sha, "binary": binary.read_bytes()}
 
-    def write_stubs(
-        self,
-        *,
-        gh_mode: str = "ok",
-        unshare_mode: str = "ok",
-        include_gh: bool = True,
-    ) -> None:
+    def write_stubs(self, *, unshare_mode: str = "ok") -> None:
         curl = f'''#!/bin/sh
 out=""
 url=""
@@ -228,13 +222,6 @@ case "$url" in
 esac
 '''
         self.write_executable(self.bin_dir / "curl", curl)
-        if include_gh:
-            gh_exit = 0 if gh_mode == "ok" else 1
-            gh = f'''#!/bin/sh
-printf '%s\\n' "$*" >> {shlex.quote(str(self.gh_log))}
-exit {gh_exit}
-'''
-            self.write_executable(self.bin_dir / "gh", gh)
         unshare_exit = 0 if unshare_mode == "ok" else 1
         unshare = f'''#!/bin/sh
 printf '%s\\n' "$*" >> {shlex.quote(str(self.unshare_log))}
@@ -293,10 +280,6 @@ class InstallerFailureTests(InstallerTestBase):
         result = self.run_installer()
         self.assert_unchanged(previous, record, rollback)
         self.assert_held_back(result, "checksum")
-        self.assertFalse(
-            self.gh_log.exists() and self.gh_log.read_text(encoding="utf-8").strip(),
-            "attestation must not run after a rejected checksum",
-        )
 
     def test_missing_asset_in_checksums_file_fails_closed(self) -> None:
         previous = self.install_previous_binary()
@@ -306,9 +289,6 @@ class InstallerFailureTests(InstallerTestBase):
         result = self.run_installer()
         self.assert_unchanged(previous, record, rollback)
         self.assert_held_back(result, "checksums")
-        self.assertFalse(
-            self.gh_log.exists() and self.gh_log.read_text(encoding="utf-8").strip()
-        )
 
     def test_corrupted_tarball_fails_checksum(self) -> None:
         previous = self.install_previous_binary()
@@ -330,7 +310,7 @@ class InstallerFailureTests(InstallerTestBase):
                 for path in (self.home / ".local",):
                     if path.exists():
                         shutil.rmtree(path)
-                for log in (self.curl_log, self.gh_log, self.unshare_log):
+                for log in (self.curl_log, self.unshare_log):
                     if log.exists():
                         log.unlink()
                 self.marker_path.unlink(missing_ok=True)
@@ -373,45 +353,6 @@ class InstallerFailureTests(InstallerTestBase):
         self.assert_held_back(result, "network isolation")
 
 
-class AttestationVerificationTests(InstallerTestBase):
-    """Isolated attestation-check tests (kept separate from all other suites)."""
-
-    def test_attestation_verify_receives_expected_signer_workflow_and_tag(self) -> None:
-        self.install_previous_binary()
-        self.seed_state()
-        self.build_release()
-        self.write_stubs()
-        result = self.run_installer()
-        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-        gh_args = self.gh_log.read_text(encoding="utf-8")
-        self.assertIn("attestation verify", gh_args)
-        self.assertIn("github-mcp-server_Linux_x86_64.tar.gz", gh_args)
-        self.assertIn("--repo github/github-mcp-server", gh_args)
-        self.assertIn(
-            "--signer-workflow github/github-mcp-server/.github/workflows/goreleaser.yml",
-            gh_args,
-        )
-        self.assertIn("--source-ref refs/tags/v2.4.1", gh_args)
-
-    def test_failed_attestation_leaves_state_unchanged(self) -> None:
-        previous = self.install_previous_binary()
-        record, rollback = self.seed_state()
-        self.build_release()
-        self.write_stubs(gh_mode="fail")
-        result = self.run_installer()
-        self.assert_unchanged(previous, record, rollback)
-        self.assert_held_back(result, "attestation")
-
-    def test_missing_gh_stops_without_checksum_only_fallback(self) -> None:
-        previous = self.install_previous_binary()
-        record, rollback = self.seed_state()
-        self.build_release()
-        self.write_stubs(include_gh=False)
-        result = self.run_installer()
-        self.assert_unchanged(previous, record, rollback)
-        self.assert_held_back(result, "gh", "attestation")
-
-
 class InstallerSuccessTests(InstallerTestBase):
     def test_successful_install_is_atomic_with_rollback_copy_and_0600_record(self) -> None:
         previous = self.install_previous_binary()
@@ -429,8 +370,8 @@ class InstallerSuccessTests(InstallerTestBase):
         self.assertEqual(record["version"], "2.4.1")
         self.assertEqual(record["sha256"], release["sha256"])
         self.assertEqual(record["source_tag"], "v2.4.1")
-        self.assertEqual(record["attestation"], "verified")
         self.assertEqual(record["tool_lists"], "matched")
+        self.assertNotIn("attestation", record)
         self.assertNotIn("token", json.dumps(record).lower())
         self.assertFalse(self.marker_path.exists())
 
@@ -532,6 +473,14 @@ class NarrowInstallerAndTimerTests(unittest.TestCase):
                     self.assertNotIn("install.sh", self.installer_text)
                 else:
                     self.assertNotIn(forbidden, self.installer_text)
+
+    def test_installer_contains_no_attestation_step_and_no_gh_call(self) -> None:
+        self.assertNotIn("attestation", self.installer_text.lower())
+        self.assertNotIn("gh attestation", self.installer_text)
+        self.assertIsNone(
+            re.search(r"(?<![\w-])gh(?=\s)", self.installer_text),
+            "the installer must not depend on or call the gh command",
+        )
 
     def test_timer_units_are_narrow_and_run_only_the_installer(self) -> None:
         service = self.extract_unit(

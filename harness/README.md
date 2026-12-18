@@ -274,7 +274,7 @@ The split is machine-pinned by `harness/config-validation/test_config_gate_tiers
 | 14 | Bash tier baseline, truth tables, agent inheritance | gate 11 — `check_bash_permission_tiers.py .` | `test_check_bash_permission_tiers.py` |
 | 15 | Agent YAML front-matter validity | gate 8 — `check_agent_frontmatter.py .` | `test_check_agent_frontmatter.py` |
 | 16 | GitHub namespace identity probe | — | `test_github_identity_probe.py` |
-| 17 | External-prerequisite inventory (incl. `install-github-mcp.sh`: gh, unshare, flock, python3) | gate 13 — `check_external_prerequisites.py .` | `test_check_external_prerequisites.py` |
+| 17 | External-prerequisite inventory (incl. `install-github-mcp.sh`: unshare, flock, python3) | gate 13 — `check_external_prerequisites.py .` | `test_check_external_prerequisites.py` |
 | 18 | Gitleaks allowlist + tracked runtime artifacts | gate 12 — `check_gitleaks_allowlist.py .` | `test_check_gitleaks_allowlist.py` |
 | 19 | Retired (#592, MADR-0038) — pin-freshness workflow, checker and suite removed | — | — |
 | 20 | Installed-posture freshness (deny tail + ordered wrappers/kill) | gate 14 — `check_installed_posture_freshness.py .` | `test_check_installed_posture_freshness.py` |
