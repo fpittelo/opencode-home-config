@@ -71,7 +71,7 @@ sequenceDiagram
     B->>M: callback code
     M->>G: PKCE S256 token exchange (embedded public client, no secret flag)
     G-->>M: access token (+ refresh token when issued) kept in memory only
-    M-->>A: tool call succeeds (blocked call had waited up to 5 min; OpenCode client timeout is 1 min)
+    M-->>A: tool call succeeds (blocked call had waited up to 5 min, OpenCode client timeout is 1 min)
 ```
 
 **Postconditions:** the call succeeds under the signed-in `@fpittelo` identity (including organization repositories granted on the consent page); no token file is written to `~/.config/opencode` or `~/.local/share/opencode`; the token lives in the server process memory until that process exits. Every OpenCode restart spawns a new process and therefore requires a fresh login; before login, calls fail with an authentication message and work continues through `GITHUB`. **Timeout handling:** the binary waits up to five minutes for the login while the OpenCode client timeout stays one minute (PO decision D6) — the call can fail at the client timeout while the login is still pending server-side. After a first call that times out waiting for login, the agent verifies with a fresh read before any retry, because the write may already have happened (rule in all five OAuth-enabled specs and the scrum-board skill).
