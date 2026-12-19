@@ -160,19 +160,49 @@ When a story's acceptance criteria are all fulfilled **except** a pending-PO one
 
 **Guard:** this allowance must NOT weaken the 5-criteria DoD gate — a closeout genuinely lacking DoD evidence (no merged PR, no formal `@code-reviewer` `APPROVE`, failing CI) is still **rejected**.
 
+### Bounded GitHub Reads & Board-Write Error Guidance
+
+- **Schema-specific bounded reads (S1/S2/S5):** project only the fields needed while preserving identity and required evidence. S1 `GITHUB_OAUTH_list_issues` and S2 `GITHUB_OAUTH_search_issues` accept `fields` (e.g. `number`, `title`, `state`, `labels`) and `perPage`; S5 `GITHUB_OAUTH_list_pull_requests` accepts `fields` (e.g. `number`, `state`, `head`, `base`, `changed_files`) and `perPage`.
+- **Bounds never weaken evidence:** dispatch keeps the active sprint marker's sub-issue scope and explicit order, labels/state, and WIP evidence — a repository-wide bounded list never replaces that selection universe; write verification's fresh read includes the field actually written; DoD keeps all five criteria (exact-trunk-head Deep Validation, genuine formal approval, traceability, closing summary) and partial/pending/unknown output never supports closure; PR/review keeps base, current `head.sha`, `changed_files`, complete diff/files, check runs, and formal review state/`commit_id` (formal review exclusively through the dedicated reviewer identity, never owner OAuth). A limit or first page is never complete evidence — narrow to the exact issue/PR/SHA or paginate until the required set is complete.
+
+| Probe (paired single runs, #608) | Full bytes | Bounded bytes | Reduction | Identity/evidence check |
+| :--- | ---: | ---: | ---: | :--- |
+| S1 MCP `list_issues` | 45,956 | 1,045 | 97.7% | Same 5 issue numbers |
+| S2 MCP `search_issues` | 52,355 | 1,646 | 96.9% | Same 5 issue numbers |
+| S5 MCP `list_pull_requests` | 20,423 | 3,809 | 81.3% | Same 5 PR numbers and head SHAs |
+| `gh issue list` (authorized @devops probe) | 59,797 | 834 | 98.6% | Same 10 issue identities |
+
+Serialized/CLI bytes are not model tokens; latency is cache/network-sensitive and shows no consistent improvement; token format class was not observable; exact `gh pr list` fields and `--log-failed` behavior are not claimed. **Measured `gh issue list` recipe (read-only):**
+
+```bash
+gh issue list --repo <owner>/<repo> --state all --limit <N> \
+  --json number,title,state,labels \
+  --jq '.[] | "\(.number)\t\(.title)\t\(.state)\t\([.labels[].name] | join(","))"'
+```
+
+- **Board-write error index (redacted evidence required):**
+
+| Symptom | Handling |
+| :--- | :--- |
+| Explicit schema/validation rejection | Retry once with the same operation and every required identifier/body field; still failing → verify-or-escalate. |
+| Timeout, transport failure, authentication-pending response, silent field stripping, or any unclear outcome | Ambiguous: fresh-read before any retry or fallback (timeout precedence); inconclusive → stop and escalate. |
+| Empty/stale label verification read | Re-check via a second read shape before repairing — see [Admin Guide §2.9](../../docs/Admin-and-User-Guide.md#29-troubleshooting). |
+
+Replace tool arguments/logs with redacted evidence: tool name, operation, redacted arguments (identifiers only — never tokens, authorization links/codes, secrets, or sensitive payloads), sanitized error output, and fresh-read result. Escalate only through existing paths: `@scrum-master` Closeout-Fallback or `blocker::active` → `@architect` for MCP schema failures; other agents use their GitHub MCP Escalation Protocol. No new label owner, escalation channel, or rate-limit case is defined.
+
 ### MCP Write-Verification Pattern (verify-or-escalate)
 
 - **Separated calls:** `GITHUB_OAUTH_issue_write` updates MUST use separated calls (state-only first, then labels-only); combined label+state+state_reason update calls are prohibited — known silent-failure mode (3 occurrences: #218, #221, #229).
 - **Fresh-read verification:** Every write MUST be verified with a fresh read before reporting success.
 - **`parent_issue_number`:** valid on `create` only.
 - **Timeout-then-verify (#576, MADR-0036):** after a first call that times out while waiting for the login, verify by a fresh read before any retry — the write may already have happened (this rule takes precedence over the retry-once wording below for the timeout case).
-- **Verify-or-escalate (MADR-0013):** separated call → fresh read → on failure **retry once** → still unconfirmed → flag `blocker::active` (where possible) and fall back to `@architect` under the Closeout-Fallback rule. **No board state is reported done without a confirming read.**
+- **Verify-or-escalate (MADR-0013):** separated call → fresh read → only on an **explicit schema/validation rejection**, retry **once** with the same operation and every required identifier/body field (minimal never means incomplete) → still unconfirmed → flag `blocker::active` (where possible) and fall back to `@architect` under the Closeout-Fallback rule. Timeouts, transport failures, authentication-pending responses, silent field stripping, and every unclear outcome are **ambiguous**: fresh-read before any retry or fallback; if the read is inconclusive, stop and escalate — never blindly repeat the write. **No board state is reported done without a confirming read.**
 
 ### Closeout-Fallback
 
 - **Fallback rule (#344):** If `@scrum-master` write tooling fails during DoD closeout, `@scrum-master` executes the fallback **autonomously** — the `gh` CLI fallback and remote branch deletion below are covered by its scoped bash allowlist (`agents/scrum-master.md`, #344: `gh issue *`, `gh pr *`, `git push origin --delete *`; everything else stays denied). Escalation to `@architect` remains ONLY for MCP-schema failures the fallback cannot solve (precedent 2×: Sprint 13 pre-promotion remediation of #218/#221/#229; Sprint 14 #236 closeout).
 - **Correct tool usage notes:**
-  - `GITHUB_OAUTH_add_issue_comment` takes `body` only — never combine with `comment_id`.
+  - `GITHUB_OAUTH_add_issue_comment` requires `owner`, `repo`, `issue_number`, and `body` — never combine with `comment_id`.
   - `GITHUB_OAUTH_issue_write` update takes only the changed fields — never `parent_issue_number` (create-only; see `agents/scrum-master.md` MCP Tool-Call Discipline, #304).
   - Remote branch deletion is a bash operation (`git push origin --delete <branch>`), not an MCP tool — **owned autonomously by `@scrum-master` since #344** (allowlist pattern `git push origin --delete *`), for merged feature-branch cleanup only.
   - All writes follow the MCP Write-Verification Pattern (separated calls + fresh-read verification).
