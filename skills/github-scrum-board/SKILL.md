@@ -82,6 +82,8 @@ When selecting the next issue, `@scrum-master` dispatches **the first open `stat
 
 ## 3. GitHub Issue Specification Templates
 
+**Pre-create duplicate check (all issues, including sprint markers):** before creating an issue, search existing issues for the exact normalized title or a stable marker; inspect likely matches and reuse the existing issue rather than create a duplicate. If the search is inconclusive, fall back to a bounded or paginated issue list using the bounded-read guidance in §5 — a limit or first page is never complete evidence — then fresh-read the created issue to verify it.
+
 ### A. User Story / Feature Template (`type::story`)
 ```markdown
 ## 🎯 Goal & Motivation
@@ -145,6 +147,8 @@ Once a squash merge into `main` is complete, **`@scrum-master`** — and only `@
 
 **Status:** Completed and verified. Issue closed.
 ```
+
+**Native `Resolves` auto-close correction:** a PR merge whose native `Resolves` linkage auto-closes the issue **before** DoD verification is **not a valid closeout**. Reopen the issue with a **state-only** write, preserve its existing labels unchanged, restore the native planning status to **In review**, and wait for all five DoD criteria before `@scrum-master` applies `status::done` and closes the issue.
 
 ### Automated Closeout Signal (#481)
 
