@@ -97,3 +97,24 @@ Unchanged (out of scope): `@scrum-master` on `glm-5.3-flash` (the #304 remediati
 **Unchanged (out of scope):** every other agent assignment (`@architect` on `moonshotai/kimi-k3.1-pro`, `@code-reviewer` on `anthropic/claude-sonnet-5.5`, `@devops`/`@scrum-master`/`@coach` on `z-ai/glm-5.3-flash`), both agents' `temperature`, permissions and prompt bodies, root `model`/`small_model`/`default_agent`, all provider settings and API-key references, and the separate EPFL-AI provider model `deepseek-ai/DeepSeek-V4.1-Flash-1017` (MADR-0034). The MiniMax cost flag recorded above no longer applies to any assignment.
 
 **Supersession:** the `@developer` and `@cyber-security` **assignment rows** of this MADR (index-annotated; this MADR keeps `Status: accepted`). Still in force: the review-tier framing for `@devops`, and `z-ai/glm-5.3-flash` stays in the roster for three agents.
+
+## Addendum (2026-12-19)
+
+**All-Flash roster refresh supersedes the `@code-reviewer`, `@cyber-security`, `@devops` and `@coach` assignments (#600; PO directive, 2026-12-19).** The accepted decision text and prior addenda are unaltered. Affected assignments:
+
+| Agent | Before (live until #600) | After (2026-12-19) |
+| :--- | :--- | :--- |
+| `@code-reviewer` | `anthropic/claude-sonnet-5.5` | `mistralai/mistral-5-flash` |
+| `@cyber-security` | `deepseek/deepseek-v4.1-flash-1214` | `mistralai/mistral-5-flash` |
+| `@devops` | `z-ai/glm-5.3-flash` | `deepseek/deepseek-v4.1-flash-1214` |
+| `@coach` | `z-ai/glm-5.3-flash` | `deepseek/deepseek-v4.1-flash-1214` |
+
+**Preserved:** `@developer` stays on `deepseek/deepseek-v4.1-flash-1214` and `@scrum-master` stays on `z-ai/glm-5.3-flash` (the #304 remediation lever stands). `@architect` moves `z-ai/glm-5.4` → `mistralai/mistral-5-flash` under the same directive and is recorded in the MADR-0031 2026-12-19 addendum.
+
+**Capability rationale (read-only OpenRouter catalog, queried 2026-12-19, no billed inference):** `mistralai/mistral-5-flash` carries the best Flash cyber index (65 vs 50 for `glm-5.3-flash` and 25 for `gemini-3.8-flash`) plus Strategy 57 / II 37, so it takes the two gate roles (`@code-reviewer`, `@cyber-security`), keeping the review/security gates on a different model family from the authoring roles; `deepseek/deepseek-v4.1-flash-1214` carries the best Flash coding-agent index (49), Design-Arena code ELO 1381, II 38, Engineering 41, parallel tool calls + strict tool schemas, 56 endpoints / 35 providers, so it takes `@devops` and `@coach` in addition to `@developer`. `@code-reviewer` moves off `anthropic/claude-sonnet-5.5` (II 52 / coding-agent 56) to the best Flash gate model as a conscious all-Flash trade-off directed by the PO; the Sonnet quality-gate uplift of the 2026-12-08 addendum is superseded, and a regression in review findings is the reopen trigger for a non-Flash gate decision.
+
+**Model-list change (atomic with the assignments):** `mistralai/mistral-5-flash` is added to the OpenRouter `provider.models` map; the now-orphaned entries `anthropic/claude-sonnet-5.5` (orphaned by the `@code-reviewer` flip) and `z-ai/glm-5.4` (orphaned by the `@architect` flip per MADR-0031) are pruned after confirming no surviving OpenRouter assignment remains (MADR-0025 orphan-prune precedent). `deepseek/deepseek-v4.1-flash-1214` and `z-ai/glm-5.3-flash` stay in the roster.
+
+**Reasoning effort pin (2026-12-19):** the model-level reasoning effort of the four roster models is pinned to each model's OpenRouter-recommended default via `options.reasoning.effort` in `provider.openrouter.models`: `mistralai/mistral-5-flash` → `high`, `deepseek/deepseek-v4.1-flash-1214` → `high`, `z-ai/glm-5.3-flash` → `max`, `google/gemini-3.8-flash` → `medium` (read-only OpenRouter catalog `reasoning.default_effort`, queried 2026-12-19). No per-agent `#variant` overrides; the catalog variants remain selectable.
+
+**Unchanged (out of scope):** every agent's `temperature`, permissions and prompt bodies, root `model`/`small_model`/`default_agent` (Gemini 3.8 Flash), provider settings and API-key references, and the separate EPFL-AI provider model `deepseek-ai/DeepSeek-V4.1-Flash-1017` (MADR-0034).

@@ -42,16 +42,27 @@
         "apiKey": "{env:OPENROUTER_HOME_API_KEY}"
       },
       "models": {
-        "google/gemini-3.8-flash": { "name": "Gemini 3.8 Flash" },
+        "google/gemini-3.8-flash": {
+          "name": "Gemini 3.8 Flash",
+          "options": { "reasoning": { "effort": "medium" } }
+        },
         "moonshotai/kimi-k2.7-code": { "name": "Kimi K2.7 Code" },
         "qwen/qwen3.8-2.4t-a95b": { "name": "Qwen 3.8 2.4T A95B" },
         "openai/gpt-6-luna": { "name": "GPT-6 Luna" },
-        "deepseek/deepseek-v4.1-flash-1214": { "name": "DeepSeek V4.1 Flash 1214" },
+        "deepseek/deepseek-v4.1-flash-1214": {
+          "name": "DeepSeek V4.1 Flash 1214",
+          "options": { "reasoning": { "effort": "high" } }
+        },
         "z-ai/glm-5.3": { "name": "GLM 5.3" },
-        "z-ai/glm-5.3-flash": { "name": "GLM 5.3 Flash" },
-        "anthropic/claude-sonnet-5.5": { "name": "Claude Sonnet 5.5" },
+        "z-ai/glm-5.3-flash": {
+          "name": "GLM 5.3 Flash",
+          "options": { "reasoning": { "effort": "max" } }
+        },
+        "mistralai/mistral-5-flash": {
+          "name": "Mistral 5 Flash",
+          "options": { "reasoning": { "effort": "high" } }
+        },
         "mistralai/mistral-large-4-0": { "name": "Mistral Large 4.0" },
-        "z-ai/glm-5.4": { "name": "GLM 5.4" },
         "typesafe/jev-router": { "name": "Jev Router" }
       }
     }
