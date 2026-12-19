@@ -38,7 +38,7 @@ Use this skill to automate project releases, semantic version tagging, release g
    - **Agent-executable (MADR-0020):** the release object is published by `@devops` with the native `gh` CLI (`gh release create` with the curated notes body; `gh release edit` for follow-up edits) under the single PO approval. The token is injected inline as `GH_TOKEN="${GITHUB_PERSONAL_ACCESS_TOKEN}"` (the #304 shell-assignment pattern — **not** the `env` command). Standing manual PO action is **not** required in the normal flow (fallback: the PO can still publish in the UI). **Guardrail:** agents MUST NOT use `gh release delete` — the retired MADR-0016 server intentionally had no delete capability; `gh release delete` is machine-denied for agents (root bash deny `gh release delete*`, #352).
 5. **Post-Release Board Hygiene:**
    - Every release automatically triggers a board hygiene cycle executed by `@scrum-master`.
-   - `@scrum-master` audits and closes the completed sprint-marker issue (MADR-0013), cleans the board, moves completed items to `status::done`, and appends the lightweight 3-bullet retro section to the marker closeout (standalone retrospective issue only on major incident — #339).
+   - `@scrum-master` audits and closes the completed sprint-marker issue (MADR-0013), cleans the board, applies `status::done` only after verifying all five DoD criteria, and appends the lightweight 3-bullet retro section to the marker closeout (standalone retrospective issue only on major incident — #339).
 
 ### Rollback & Hotfix:
 - **Rollback:** `git revert` the offending squash commit on `main`, or redeploy the previous tag.
@@ -88,4 +88,4 @@ The REST endpoints (`POST /repos/{owner}/{repo}/releases`, `PATCH /repos/{owner}
 | **`@cyber-security`** | ❌ Unauthorized to publish releases or tag | Audits secret scanning and dependency vulnerabilities before releases. |
 | **`@architect`** | ✅ Release coordination | Prepares release specs and coordinates `@fpittelo` approval requests. |
 | **`@devops`** | ✅ Release tagging & publishing | Under the PO approval, tags Git releases on `main`, triggers Docker builds, and **publishes the GitHub Release object via the native `gh` CLI (`gh release create`; MADR-0020 — sole release-write authority)**. |
-| **`@scrum-master`** | ✅ Board hygiene & sprint-marker closing | Audits GitHub issue board, closes the sprint-marker issue (MADR-0013), archives cards, and appends the 3-bullet retro to the marker closeout upon release (#339). |
+| **`@scrum-master`** | ✅ Board hygiene & sprint-marker closing | Audits GitHub issue status labels and sprint-marker sub-issues, closes the sprint-marker issue (MADR-0013), and appends the 3-bullet retro to the marker closeout upon release (#339). |

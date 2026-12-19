@@ -192,7 +192,7 @@ Replace tool arguments/logs with redacted evidence: tool name, operation, redact
 
 ### MCP Write-Verification Pattern (verify-or-escalate)
 
-- **Separated calls:** `GITHUB_OAUTH_issue_write` updates MUST use separated calls (state-only first, then labels-only); combined label+state+state_reason update calls are prohibited — known silent-failure mode (3 occurrences: #218, #221, #229).
+- **Separated calls:** `GITHUB_OAUTH_issue_write` updates MUST use separated calls (state-only first, then labels-only); combined label+state+state_reason update calls are prohibited — a silent-failure mitigation codified by the #230 retrospective and #236, with the root cause remaining unconfirmed.
 - **Fresh-read verification:** Every write MUST be verified with a fresh read before reporting success.
 - **`parent_issue_number`:** valid on `create` only.
 - **Timeout-then-verify (#576, MADR-0036):** after a first call that times out while waiting for the login, verify by a fresh read before any retry — the write may already have happened (this rule takes precedence over the retry-once wording below for the timeout case).
@@ -200,7 +200,7 @@ Replace tool arguments/logs with redacted evidence: tool name, operation, redact
 
 ### Closeout-Fallback
 
-- **Fallback rule (#344):** If `@scrum-master` write tooling fails during DoD closeout, `@scrum-master` executes the fallback **autonomously** — the `gh` CLI fallback and remote branch deletion below are covered by its scoped bash allowlist (`agents/scrum-master.md`, #344: `gh issue *`, `gh pr *`, `git push origin --delete *`; everything else stays denied). Escalation to `@architect` remains ONLY for MCP-schema failures the fallback cannot solve (precedent 2×: Sprint 13 pre-promotion remediation of #218/#221/#229; Sprint 14 #236 closeout).
+- **Fallback rule (#344):** If `@scrum-master` write tooling fails during DoD closeout, `@scrum-master` executes the fallback **autonomously** — the `gh` CLI fallback and remote branch deletion below are covered by its scoped bash allowlist (`agents/scrum-master.md`, #344: `gh issue *`, `gh pr *`, `git push origin --delete *`; everything else stays denied). Escalation to `@architect` remains ONLY for MCP-schema failures the fallback cannot solve (precedents: #230 retrospective and #236 codification; verified subagent label-drop repairs in #397).
 - **Correct tool usage notes:**
   - `GITHUB_OAUTH_add_issue_comment` requires `owner`, `repo`, `issue_number`, and `body` — never combine with `comment_id`.
   - `GITHUB_OAUTH_issue_write` update takes only the changed fields — never `parent_issue_number` (create-only; see `agents/scrum-master.md` MCP Tool-Call Discipline, #304).

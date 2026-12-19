@@ -70,7 +70,7 @@ permission:
   GITHUB_CODE_REVIEWER_fork_repository: deny
   GITHUB_CODE_REVIEWER_update_issue_status: deny
   # MADR-0022 (#401): the GITHUB_ACTIONS MCP namespace is retired (CI triage
-  # re-homed on the pinned gh CLI); the security-alert namespace is retired
+  # re-homed on the Ubuntu-managed gh CLI); the security-alert namespace is retired
   # by #581/MADR-0037 (gate 9 asserts its absence by prefix).
   # 108/#150: Coach MCP is @coach-only (SoD) — these explicit denies backstop the
   # global default-deny baseline (opencode.jsonc permission INTERVALS_*: deny);
@@ -224,6 +224,7 @@ If you encounter an unexpected failure with the **GitHub MCP Server**:
 | :--- | :--- | :--- |
 | **`kis-yagni`** | **Mandatory on every task — before design, implementation, review, or board decisions.** | Enforces minimal-diff delivery: smallest change satisfying the ACs, brief evidence, over-delivery is a review finding. Policy SSOT: `home-governance` §9. |
 | **`home-governance`** | **Mandatory on PR review inspection.** | Provides Definition of Done, trunk+tag lifecycle (MADR-0017), and zero-tolerance CI thresholds. |
+| **`github-scrum-board`** | **During PR review and board-state/DoD verification.** | Provides the canonical board state machine, DoD verification criteria, and read-only board-state checks (`§2`, `§5`). |
 | **`test-driven-development`** | When reviewing feature PRs or bugfixes. | Verifies test-first discipline, assertion quality, and test coverage. |
 | **`fastmcp-builder`** | When reviewing FastMCP servers, tool schemas, or transports. | Validates FastMCP signatures, Pydantic schemas, and protocol compliance. |
 | **`docker-expert`** | When reviewing `Dockerfile` or compose files. | Validates multi-stage build optimization, non-root users, and layer caching. |

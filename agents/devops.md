@@ -33,7 +33,7 @@ permission:
   GITHUB_OAUTH_fork_repository: deny
   GITHUB_CODE_REVIEWER_*: deny
   # MADR-0022 (#401): the GITHUB_ACTIONS MCP server is retired — CI triage is
-  # re-homed on the pinned gh CLI. @devops holds the write carve-out (workflow
+  # re-homed on the Ubuntu-managed gh CLI. @devops holds the write carve-out (workflow
   # dispatch/enable/disable, run cancel/rerun — the retired
   # actions_run_trigger equivalent) as a bash-map allow appended after the
   # root deny tail (last-match-wins); the C5 destructive/bypass set
@@ -189,6 +189,7 @@ If you encounter an unexpected failure with the **GitHub MCP Server**:
 | :--- | :--- | :--- |
 | **`kis-yagni`** | **Mandatory on every task — before design, implementation, review, or board decisions.** | Enforces minimal-diff delivery: smallest change satisfying the ACs, brief evidence, over-delivery is a review finding. Policy SSOT: `home-governance` §9. |
 | **`home-governance`** | **Mandatory on CI/CD design and sprint execution.** | Establishes trunk+tag Git lifecycle (MADR-0017), pre-flight checks, and zero-tolerance CI pipeline thresholds. |
+| **`github-scrum-board`** | **During sprint delivery, author handoffs, and board-state transitions.** | Provides the canonical board state machine, author handoff contract, and board-state transition rules (`§2`). |
 | **`release-automation`** | **Mandatory during release tagging & publishing.** | Orchestrates tag-from-trunk releases (MADR-0017), semantic tagging (`vX.Y.Z`), and release notes. |
 | **`docker-expert`** | **Mandatory when creating or modifying Dockerfile, `.dockerignore`, or compose files.** | Provides production Docker patterns: multi-stage builds, non-root user hardening, layer caching, and minimal base images. |
 | **`opentofu-iac`** | **Mandatory when deploying or modifying GCP/Azure IaC templates.** | Provides OpenTofu/Terraform standards, state locking, module layout, and validation pipelines. |
