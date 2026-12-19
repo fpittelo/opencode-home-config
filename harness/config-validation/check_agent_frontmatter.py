@@ -1,9 +1,15 @@
 #!/usr/bin/env python3
-"""Enforce YAML front-matter validity for agents/*.md (#338 AC1-AC2).
+"""Enforce YAML front-matter validity for agents/*.md (#338 AC1-AC2, #603).
 
 Closes the defect class from #325: corrupted front-matter passed CI because
 the namespace-exclusivity checker is indentation-insensitive. This gate
 structurally parses the front-matter block of every agents/*.md:
+
+  0. Model registry (#603): every ``openrouter/<slug>`` agent ``model`` must
+     resolve to an exact key of ``provider.openrouter.models`` in
+     ``opencode.jsonc`` (parsed via the shared ``jsonc_utils.strip_jsonc``).
+     An unregistered slug fails closed with the agent file and slug; missing
+     or invalid ``opencode.jsonc`` also fails closed.
 
   1. Delimiter structure: the file must start with a ``---`` line and contain
      a closing ``---`` line (missing/malformed delimiters fail).
@@ -29,10 +35,13 @@ Usage: check_agent_frontmatter.py [REPO_ROOT]
 """
 from __future__ import annotations
 
+import json
 import sys
 from pathlib import Path
 
 import yaml
+
+from jsonc_utils import strip_jsonc
 
 MODEL_PREFIX = "openrouter/"
 TEMPERATURE_MIN = 0.0
@@ -107,7 +116,40 @@ def check_field(name: str, value: object, failures: list[str]) -> None:
             )
 
 
-def check_agent_file(path: Path, failures: list[str]) -> None:
+def load_openrouter_models(root: Path) -> tuple[set[str] | None, str | None]:
+    """Load provider.openrouter.models keys from opencode.jsonc (#603).
+
+    Returns ``(slugs, error)`` — exactly one is set. Fail closed on missing,
+    unreadable or malformed config, or a non-mapping models table.
+    """
+    path = root / "opencode.jsonc"
+    try:
+        text = path.read_text(encoding="utf-8")
+    except OSError as exc:
+        return None, f"cannot read opencode.jsonc ({exc})"
+    try:
+        data = json.loads(strip_jsonc(text))
+    except json.JSONDecodeError as exc:
+        return None, f"opencode.jsonc is not valid JSONC ({exc})"
+    provider = data.get("provider") if isinstance(data, dict) else None
+    openrouter = (
+        provider.get("openrouter") if isinstance(provider, dict) else None
+    )
+    models = (
+        openrouter.get("models") if isinstance(openrouter, dict) else None
+    )
+    if not isinstance(models, dict):
+        return None, (
+            "opencode.jsonc must define a provider.openrouter.models mapping"
+        )
+    return set(models), None
+
+
+def check_agent_file(
+    path: Path,
+    failures: list[str],
+    openrouter_models: set[str] | None = None,
+) -> None:
     """Validate one agent markdown file, appending actionable failures."""
     rel = path.relative_to(path.parents[2])
     try:
@@ -139,6 +181,18 @@ def check_agent_file(path: Path, failures: list[str]) -> None:
         field_failures: list[str] = []
         check_field(field, data[field], field_failures)
         failures.extend(f"{rel}:{failure}" for failure in field_failures)
+    model = data.get("model")
+    if (
+        openrouter_models is not None
+        and isinstance(model, str)
+        and model.startswith(MODEL_PREFIX)
+    ):
+        slug = model[len(MODEL_PREFIX) :]
+        if slug not in openrouter_models:
+            failures.append(
+                f"{rel}: 'model' slug '{slug}' is not registered in "
+                "provider.openrouter.models of opencode.jsonc"
+            )
 
 
 def main(argv: list[str]) -> int:
@@ -155,8 +209,11 @@ def main(argv: list[str]) -> int:
         print("FAIL check_agent_frontmatter: no agents/*.md files found")
         return 1
     failures: list[str] = []
+    openrouter_models, registry_error = load_openrouter_models(root)
+    if registry_error is not None:
+        failures.append(f"opencode.jsonc: {registry_error}")
     for path in agent_files:
-        check_agent_file(path, failures)
+        check_agent_file(path, failures, openrouter_models)
     if failures:
         print(
             "FAIL check_agent_frontmatter: agents/*.md front-matter validity "
