@@ -25,6 +25,20 @@ from pathlib import Path
 SCRIPT = Path(__file__).resolve().parent / "check_agent_frontmatter.py"
 REPO_ROOT = Path(__file__).resolve().parents[2]
 
+# Minimal provider registry that registers the model used by VALID_FRONTMATTER.
+DEFAULT_CONFIG = (
+    "{\n"
+    "  // JSONC comment: strip_jsonc must be reused, not a JSON-only loader.\n"
+    '  "provider": {\n'
+    '    "openrouter": {\n'
+    '      "models": {\n'
+    '        "z-ai/glm-5.3-flash": { "name": "GLM 5.3 Flash" }\n'
+    "      }\n"
+    "    }\n"
+    "  }\n"
+    "}\n"
+)
+
 # Minimal valid front-matter exercising every mandatory field (#338 AC2).
 VALID_FRONTMATTER = (
     "---\n"
@@ -43,6 +57,7 @@ VALID_FRONTMATTER = (
 def build_repo(files: dict[str, str]) -> Path:
     """Materialize a throwaway repo with the given relative files."""
     root = Path(tempfile.mkdtemp())
+    files = {"opencode.jsonc": DEFAULT_CONFIG, **files}
     for rel, content in files.items():
         path = root / rel
         path.parent.mkdir(parents=True, exist_ok=True)
@@ -185,6 +200,31 @@ class AgentFrontmatterTests(unittest.TestCase):
         )
         proc = run_checker(build_repo({"agents/test.md": content}))
         self.assert_gate_fails(proc, "agents/test.md", "model")
+
+    def test_unregistered_model_fails(self) -> None:
+        """An openrouter/<slug> missing from provider.openrouter.models fails."""
+        config = (
+            "{\n"
+            '  "provider": {\n'
+            '    "openrouter": {\n'
+            '      "models": { "some/other-model": { "name": "Other" } }\n'
+            "    }\n"
+            "  }\n"
+            "}\n"
+        )
+        proc = run_checker(
+            build_repo(
+                {
+                    "agents/unregistered.md": VALID_FRONTMATTER,
+                    "opencode.jsonc": config,
+                }
+            )
+        )
+        self.assert_gate_fails(
+            proc,
+            "agents/unregistered.md",
+            "z-ai/glm-5.3-flash",
+        )
 
     def test_permission_not_a_mapping_fails(self) -> None:
         content = VALID_FRONTMATTER.replace(
