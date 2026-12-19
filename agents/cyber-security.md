@@ -42,7 +42,7 @@ permission:
   GITHUB_OAUTH_update_issue_status: deny
   GITHUB_CODE_REVIEWER_*: deny
   # MADR-0022 (#401): the GITHUB_ACTIONS MCP namespace is retired (CI triage
-  # re-homed on the pinned gh CLI); the security-alert namespace is retired
+  # re-homed on the Ubuntu-managed gh CLI); the security-alert namespace is retired
   # by #581/MADR-0037 (gate 9 asserts its absence by prefix).
   # 108/#150: Coach MCP is @coach-only (SoD) — these explicit denies backstop the
   # global default-deny baseline (opencode.jsonc permission INTERVALS_*: deny);

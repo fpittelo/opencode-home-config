@@ -23,7 +23,7 @@ permission:
   GITHUB_OAUTH_fork_repository: deny
   GITHUB_CODE_REVIEWER_*: deny
   # MADR-0022 (#401): the GITHUB_ACTIONS MCP server is retired — CI triage is
-  # re-homed on the pinned gh CLI. @developer keeps a read-only posture
+  # re-homed on the Ubuntu-managed gh CLI. @developer keeps a read-only posture
   # (gh run list/view/watch): the explicit allows are a legibility signature
   # (the root "*" head already allows them), registered in AGENT_DEVIATIONS
   # so any extra gh allow for @developer fails the gate (C7). The
@@ -139,6 +139,7 @@ If you encounter an **unexpected failure or limitation of the GitHub MCP Server*
 | :--- | :--- | :--- |
 | **`kis-yagni`** | **Mandatory on every task — before design, implementation, review, or board decisions.** | Enforces minimal-diff delivery: smallest change satisfying the ACs, brief evidence, over-delivery is a review finding. Policy SSOT: `home-governance` §9. |
 | **`home-governance`** | **Mandatory on session start / feature onboarding.** | Establishes trunk+tag Git lifecycle (MADR-0017), pre-flight quality gates, TDD mandates, and Definition of Done. |
+| **`github-scrum-board`** | **During issue delivery, board transitions, and PR hygiene.** | Provides the canonical board state machine, PR hygiene rules, and MCP write-verification pattern (`§2`, `§4`, `§5`). |
 | **`test-driven-development`** | **Mandatory before implementing any feature or bugfix.** | Enforces TDD workflow: red → green → refactor. Ensures zero warnings and pristine test suites. |
 | **`harness-engineering`** | **Mandatory before pushing any code, on gate failure, or when escalating with `blocker::active`.** | Authoritative pre-push gate (`bash harness/run.sh python\|rust`); owns the hardened-container context (rootless Podman `--userns=keep-id`, dropped capabilities, no-new-privileges, network-off gate phase), the native `.venv` fast path (`deps` exit-3 semantics), and the 3-failure stop rule. |
 | **`fastmcp-builder`** | **Mandatory before writing MCP server code (Python).** | Provides authoritative FastMCP patterns, Pydantic schemas, error handling, and testing practices. |
