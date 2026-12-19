@@ -1,7 +1,7 @@
 ---
 description: "Personal Athletic Coach & Longevity Advisor (Zwift Cycling & Kettlebell Strength)"
 mode: primary
-model: "openrouter/z-ai/glm-5.3-flash"
+model: "openrouter/deepseek/deepseek-v4.1-flash-1214"
 temperature: 0.3
 permission:
   edit: deny

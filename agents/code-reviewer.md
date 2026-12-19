@@ -1,7 +1,7 @@
 ---
 description: "Code Reviewer — PR Quality Gatekeeper"
 mode: subagent
-model: "openrouter/anthropic/claude-sonnet-5.5"
+model: "openrouter/mistralai/mistral-5-flash"
 temperature: 0.1
 permission:
   edit: deny
