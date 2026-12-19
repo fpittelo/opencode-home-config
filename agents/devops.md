@@ -136,6 +136,20 @@ Run both pipelines in parallel, one for Rust core (`/core/`), one for Python MCP
   - `main` (trunk) $\rightarrow$ `ghcr.io/fpittelo/<repo>:latest` and `:vX.Y.Z` (on release tags)
   - Feature branches $\rightarrow$ `ghcr.io/fpittelo/<repo>:feature-<slug>` (optional, per-repo choice)
 
+### Read-Only CI Inspection (`gh run`)
+
+Use direct read-only `gh run list` / `gh run view` reads for CI evidence; `gh api *` stays root-denied. Keep reads bounded with explicit fields, `--limit`, and a jq projection that retains run identity, workflow, status/conclusion, and failing-job/step evidence; `gh run view`/`watch` do not support fine-grained PATs (no `checks:read` permission). Sanitized logs never alone prove zero warnings or exact-SHA Deep Validation.
+
+```bash
+gh run list --repo <owner>/<repo> --limit <N> \
+  --json databaseId,workflowName,status,conclusion,headSha,displayTitle \
+  --jq '.[] | "\(.databaseId)\t\(.workflowName)\t\(.status)/\(.conclusion)\t\(.headSha)\t\(.displayTitle)"'
+
+gh run view <run-id> --repo <owner>/<repo> \
+  --json databaseId,workflowName,headSha,status,conclusion,jobs \
+  --jq '{id:.databaseId,workflow:.workflowName,sha:.headSha,status:.status,conclusion:.conclusion,jobs:[.jobs[]|{name:.name,status:.status,conclusion:.conclusion,failedSteps:[.steps[]|select(.conclusion=="failure")|{name:.name,conclusion:.conclusion}]}]}'
+```
+
 ---
 
 ## Release Workflow (Trunk+Tag — MADR-0017)

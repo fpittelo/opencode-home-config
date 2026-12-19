@@ -108,7 +108,21 @@ Execute this sequential flow; `github-scrum-board` §2/§4 is canonical for boar
 
 8. **Cleanup & handoff:** only after the squash merge is confirmed and local `main` is synced (`git checkout main && git pull --ff-only origin main`), delete the branch with `git branch -D <exact-branch>` (`-d` fails post-squash because ancestry differs). **Leave the issue at `status::review`** — never set `status::done`; `@scrum-master` alone verifies the five DoD criteria, posts the closing summary, and closes (canonical table: `github-scrum-board` §2).
 
-**CI triage:** For CI triage, use only `gh run list`, `gh run view`, and `gh run watch`; `gh api *`, `gh workflow *`, `gh run cancel*`, and `gh run rerun*` are denied by the root policy.
+**CI triage:** For CI triage, use only `gh run list`, `gh run view`, and `gh run watch`; `gh api *`, `gh workflow *`, `gh run cancel*`, and `gh run rerun*` are denied by the root policy. Keep reads bounded with explicit fields, `--limit`, and a jq projection that retains run identity, workflow, status/conclusion, and failing-job/step evidence; `gh run view`/`watch` do not support fine-grained PATs (no `checks:read` permission). Sanitized logs never alone prove zero warnings or exact-SHA Deep Validation.
+
+```bash
+gh run list --repo <owner>/<repo> --limit <N> \
+  --json databaseId,workflowName,status,conclusion,headSha,displayTitle \
+  --jq '.[] | "\(.databaseId)\t\(.workflowName)\t\(.status)/\(.conclusion)\t\(.headSha)\t\(.displayTitle)"'
+
+gh run view <run-id> --repo <owner>/<repo> \
+  --json databaseId,workflowName,headSha,status,conclusion,jobs \
+  --jq '{id:.databaseId,workflow:.workflowName,sha:.headSha,status:.status,conclusion:.conclusion,jobs:[.jobs[]|{name:.name,status:.status,conclusion:.conclusion,failedSteps:[.steps[]|select(.conclusion=="failure")|{name:.name,conclusion:.conclusion}]}]}'
+
+gh run watch <run-id> --repo <owner>/<repo> --interval <seconds> --exit-status
+```
+
+Use `watch` only to await completion of the identified run, then confirm status/conclusion and failing-job/step evidence with the bounded `gh run view` projection.
 
 ## GitHub MCP Escalation Protocol
 
