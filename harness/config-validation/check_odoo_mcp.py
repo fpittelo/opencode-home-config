@@ -32,6 +32,17 @@ activation completes. This Tier A checker enforces the repository-side part:
      Admin/User Guide carry the staged activation, controls, residuals and
      revocation/rollback runbook.
 
+Wildcard and alias matching mirror the installed OpenCode v2.6.5
+implementation: ``Wildcard.match`` (``*`` zero-or-more, ``?`` exactly one,
+backslash→slash normalization, trailing `` *`` command semantics, case-sensitive
+on Linux) and the exact legacy ``normalizeAction`` key aliases (``bash``→
+``shell``, ``task``→``subagent``, ``write``/``patch``/``apply_patch``→``edit``;
+glob keys are not aliased). Root-only static resolution probes verify root
+permission ordering under the permissive base and are **not** a model of
+restrictive shipped built-in base policies — shipped built-in behavior is
+covered only by the separately recorded installed v2.6.5 12-agent resolver
+probe, so no universal built-in claim is made.
+
 Live OAuth metadata, Odoo account/ACL, credential-store contents and live
 business-record checks are operator-only and never run in CI. This checker
 performs no network access and reads no secrets.
@@ -76,7 +87,14 @@ MADR_STATUS_RE = re.compile(
     r"^- \*\*Status:\*\* (proposed|accepted)( \(superseded by MADR-\d{4}\))?$"
 )
 BASE_POLICY: tuple[tuple[str, str, str], ...] = (("*", "*", "allow"),)
-LEGACY_ACTION_ALIASES = {"bash": "shell", "task": "subagent"}
+LEGACY_ACTION_ALIASES = {
+    "bash": "shell",
+    "task": "subagent",
+    "write": "edit",
+    "patch": "edit",
+    "apply_patch": "edit",
+}
+WILDCARD_REGEX_SPECIALS = frozenset(".+^${}()|[]\\")
 
 DOC_REQUIREMENTS: dict[str, tuple[str, ...]] = {
     "docs/architecture/arc42/01-context-and-building-blocks.md": (
@@ -483,7 +501,7 @@ def _policy_probes(
     tools: dict[str, object],
     agent_name: str | None,
 ) -> list[tuple[str, str, str]]:
-    """Representative resolution probes for committed agents and built-ins."""
+    """Representative probes for committed agents and root-only resolution."""
     probes = [
         ("ODOO_unknown_probe", "*", "deny"),
         ("ODOO_write_probe_create", "*", "deny"),
@@ -491,6 +509,7 @@ def _policy_probes(
         ("ODOO_navigation_probe", "*", "deny"),
         ("opencode_list_mcp_resources", "ODOO", "deny"),
         ("opencode_read_mcp_resource", "ODOO:probe_resource", "deny"),
+        ("opencode_read_mcp_resource", "ODOO:probe/resource", "deny"),
         ("opencode_list_mcp_resources", "OTHER", "allow"),
         ("opencode_read_mcp_resource", "OTHER:probe_resource", "allow"),
     ]
@@ -511,8 +530,16 @@ def _policy_probes(
 
 
 def _matches(pattern: str, value: str) -> bool:
-    regex = re.escape(pattern).replace(r"\*", ".*")
-    return re.fullmatch(regex, value) is not None
+    """Port installed OpenCode v2.6.5 ``Wildcard.match`` semantics."""
+    normalized = value.replace("\\", "/")
+    escaped = "".join(
+        f"\\{char}" if char in WILDCARD_REGEX_SPECIALS else char
+        for char in pattern.replace("\\", "/")
+    )
+    escaped = escaped.replace("*", ".*").replace("?", ".")
+    if escaped.endswith(" .*"):
+        escaped = escaped[: -len(" .*")] + "( .*)?"
+    return re.fullmatch(escaped, normalized, re.DOTALL) is not None
 
 
 def resolve_permission(
@@ -560,10 +587,10 @@ def check_agent_specs(
             resolved = resolve_permission(root_rules, action, resource)
             if resolved != expected:
                 failures.append(
-                    f"root-only/built-in: resolved permission for action "
+                    f"root-only: resolved permission for action "
                     f"'{action}' resource '{resource}' must be '{expected}' "
-                    f"(last-match-wins over all ordered root legacy rules, "
-                    f"MADR-0040); got '{resolved}'"
+                    f"(last-match-wins over all ordered root legacy rules "
+                    f"under the permissive base, MADR-0040); got '{resolved}'"
                 )
     for agent in agent_files:
         rel = agent.relative_to(root)

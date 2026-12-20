@@ -22,6 +22,13 @@ The checker enforces the offline/static Odoo 20 MCP invariants:
   * docs invariants (MADR-0040 proposed/unindexed until accepted, arc42 01/02/
     03 and the Admin/User Guide carry the required controls and residuals).
 
+Root-only static resolution fixtures verify root permission ordering under a
+permissive base; they do **not** model restrictive shipped built-in base
+policies (covered only by the recorded installed v2.6.5 12-agent probe).
+Wildcard/alias semantics mirror the installed v2.6.5 ``Wildcard.match`` and
+``normalizeAction`` exact-key behavior (``?`` matches one character, resource
+backslash normalization, trailing shell `` *`` rule, and exact legacy aliases).
+
 Synthetic wire IDs used by the verified-fixture cases are test-only names
 (``ODOO_fixture_*``) and are never claimed as real Odoo identifiers.
 
@@ -41,6 +48,8 @@ from typing import Any
 
 SCRIPT = Path(__file__).resolve().parent / "check_odoo_mcp.py"
 REPO_ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import check_odoo_mcp as gate  # noqa: E402
 
 FIXTURE_REL = Path("harness") / "config-validation" / "odoo-mcp-policy.json"
 AGENT_FILES = (
@@ -536,19 +545,59 @@ class PermissionPolicyTest(OdooCheckerTestCase):
             expected="extra.md",
         )
 
-    def test_root_later_wildcard_override_fails_for_builtins(self) -> None:
+    def test_root_only_later_wildcard_override_fails(self) -> None:
         for effect in ("allow", "ask"):
             with self.subTest(effect=effect):
                 config = valid_config()
                 config["permission"]["*"] = effect
                 self.check_bad(config=config, expected="root-only")
 
-    def test_root_later_action_glob_override_fails_for_builtins(self) -> None:
+    def test_root_only_later_action_glob_override_fails(self) -> None:
         for effect in ("allow", "ask"):
             with self.subTest(effect=effect):
                 config = valid_config()
                 config["permission"]["opencode_*"] = effect
                 self.check_bad(config=config, expected="root-only")
+
+    def test_root_only_question_mark_action_override_fails(self) -> None:
+        variants = (
+            "opencode_list_mcp_resource?",
+            "opencode_read_mcp_resourc?",
+            "?DOO_*",
+        )
+        for pattern in variants:
+            for effect in ("allow", "ask"):
+                with self.subTest(pattern=pattern, effect=effect):
+                    config = valid_config()
+                    config["permission"][pattern] = effect
+                    self.check_bad(config=config, expected="root-only")
+
+    def test_root_only_question_mark_resource_override_fails(self) -> None:
+        config = valid_config()
+        config["permission"]["opencode_list_mcp_resources"]["?DO?"] = "allow"
+        self.check_bad(config=config, expected="root-only")
+        config = valid_config()
+        config["permission"]["opencode_read_mcp_resource"][
+            "?DOO:probe_resourc?"
+        ] = "ask"
+        self.check_bad(config=config, expected="root-only")
+        config = valid_config()
+        config["permission"]["opencode_read_mcp_resource"][
+            "?DOO:probe\\resource"
+        ] = "allow"
+        self.check_bad(config=config, expected="root-only")
+
+    def test_root_only_nonmatching_question_mark_override_passes(self) -> None:
+        self.check_good(
+            config={
+                **valid_config(),
+                "permission": {
+                    **valid_config()["permission"],
+                    "opencode_list_mcp_resource??": "allow",
+                    "?DOO_fixture_get_field??": "ask",
+                },
+            }
+        )
 
     def test_agent_later_wildcard_override_fails(self) -> None:
         for effect in ("allow", "ask"):
@@ -564,6 +613,145 @@ class PermissionPolicyTest(OdooCheckerTestCase):
         self.check_bad(
             agent_overrides={"devops.md": make_agent(lines)},
             expected="resolved permission",
+        )
+
+    def test_agent_question_mark_action_override_fails(self) -> None:
+        for pattern in (
+            "opencode_list_mcp_resource?",
+            "opencode_read_mcp_resourc?",
+            "?DOO_*",
+        ):
+            for effect in ("allow", "ask"):
+                with self.subTest(pattern=pattern, effect=effect):
+                    lines = DEFAULT_PERMISSION_LINES + (f'  "{pattern}": {effect}',)
+                    self.check_bad(
+                        agent_overrides={"developer.md": make_agent(lines)},
+                        expected="resolved permission",
+                    )
+
+    def test_agent_question_mark_resource_override_fails(self) -> None:
+        lines = (
+            "  GITHUB_*: deny",
+            "  ODOO_*: deny",
+            "  opencode_list_mcp_resources:",
+            "    ODOO: deny",
+            '    "?DO?": allow',
+            "  opencode_read_mcp_resource:",
+            '    "ODOO:*": deny',
+            '    "?DOO:probe\\resource": allow',
+        )
+        self.check_bad(
+            agent_overrides={"devops.md": make_agent(lines)},
+            expected="resolved permission",
+        )
+
+
+class AliasAndWildcardSemanticsTest(unittest.TestCase):
+    def test_question_mark_matches_exactly_one_character(self) -> None:
+        self.assertTrue(
+            gate._matches("opencode_list_mcp_resource?", "opencode_list_mcp_resources")
+        )
+        self.assertFalse(
+            gate._matches("opencode_list_mcp_resource?", "opencode_list_mcp_resource")
+        )
+        self.assertFalse(
+            gate._matches(
+                "opencode_list_mcp_resource?",
+                "opencode_list_mcp_resourcesx",
+            )
+        )
+        self.assertTrue(gate._matches("ODO?_probe", "ODOO_probe"))
+        self.assertFalse(gate._matches("ODO?_probe", "ODO_probe"))
+
+    def test_resource_normalization_and_trailing_command_wildcard(self) -> None:
+        self.assertTrue(gate._matches("a\\b\\?", "a/b/c"))
+        self.assertFalse(gate._matches("a\\b\\?", "a/b/cd"))
+        self.assertTrue(gate._matches("git status *", "git status"))
+        self.assertTrue(gate._matches("git status *", "git status --short"))
+        self.assertFalse(gate._matches("git status *", "git statuses"))
+
+    def test_exact_legacy_aliases_map_to_upstream_actions(self) -> None:
+        for legacy, action in (
+            ("bash", "shell"),
+            ("task", "subagent"),
+            ("write", "edit"),
+            ("patch", "edit"),
+            ("apply_patch", "edit"),
+        ):
+            with self.subTest(alias=legacy):
+                self.assertEqual(
+                    gate._expand_rules({legacy: "deny"}),
+                    [(action, "*", "deny")],
+                )
+                rules = [
+                    *gate.BASE_POLICY,
+                    *gate._expand_rules({legacy: "deny"}),
+                ]
+                self.assertEqual(gate.resolve_permission(rules, action, "*"), "deny")
+
+    def test_alias_base_root_agent_ordering(self) -> None:
+        for legacy in ("write", "patch", "apply_patch"):
+            with self.subTest(alias=legacy):
+                rules = [
+                    *gate.BASE_POLICY,
+                    *gate._expand_rules({"edit": "allow"}),
+                    *gate._expand_rules({legacy: "deny"}),
+                ]
+                self.assertEqual(
+                    gate.resolve_permission(rules, "edit", "/tmp/x"), "deny"
+                )
+                rules = [
+                    *gate.BASE_POLICY,
+                    *gate._expand_rules({"edit": "deny"}),
+                    *gate._expand_rules({legacy: "allow"}),
+                ]
+                self.assertEqual(
+                    gate.resolve_permission(rules, "edit", "/tmp/x"), "allow"
+                )
+        rules = [
+            *gate.BASE_POLICY,
+            *gate._expand_rules({"bash": "deny", "task": "ask"}),
+        ]
+        self.assertEqual(gate.resolve_permission(rules, "shell", "git status"), "deny")
+        self.assertEqual(gate.resolve_permission(rules, "subagent", "planner"), "ask")
+        rules = [
+            *gate.BASE_POLICY,
+            *gate._expand_rules({"bash": "deny"}),
+            *gate._expand_rules({"task": "deny"}),
+            *gate._expand_rules({"bash": "allow", "task": "allow"}),
+        ]
+        self.assertEqual(gate.resolve_permission(rules, "shell", "git status"), "allow")
+        self.assertEqual(gate.resolve_permission(rules, "subagent", "planner"), "allow")
+
+    def test_glob_keys_are_not_prefix_aliases(self) -> None:
+        self.assertEqual(
+            gate._expand_rules({"write_*": "deny", "bash*": "allow"}),
+            [("write_*", "*", "deny"), ("bash*", "*", "allow")],
+        )
+        rules = [
+            *gate.BASE_POLICY,
+            *gate._expand_rules({"write_*": "deny", "bash*": "deny"}),
+        ]
+        self.assertEqual(gate.resolve_permission(rules, "edit", "/tmp/x"), "allow")
+        self.assertEqual(gate.resolve_permission(rules, "shell", "git status"), "allow")
+
+    def test_question_mark_order_override_resolution(self) -> None:
+        rules = [
+            *gate.BASE_POLICY,
+            *gate._expand_rules(
+                {"ODOO_*": "deny", "opencode_list_mcp_resource?": "allow"}
+            ),
+        ]
+        self.assertEqual(
+            gate.resolve_permission(rules, "opencode_list_mcp_resources", "ODOO"),
+            "allow",
+        )
+        rules = [
+            *gate.BASE_POLICY,
+            *gate._expand_rules({"ODOO_*": "deny", "?DOO_*": "ask"}),
+        ]
+        self.assertEqual(
+            gate.resolve_permission(rules, "ODOO_unknown_probe", "*"), "ask"
         )
 
 
@@ -599,6 +787,24 @@ class VerifiedMappingTest(OdooCheckerTestCase):
         for effect in ("allow", "ask"):
             with self.subTest(effect=effect):
                 lines = make_verified_architect_lines() + (f'  "*": {effect}',)
+                agents["architect.md"] = make_agent(lines)
+                self.check_bad(
+                    config=config,
+                    fixture=fixture,
+                    agent_overrides=agents,
+                    expected="resolved permission",
+                )
+
+    def test_verified_architect_question_mark_override_fails(self) -> None:
+        config, fixture, agents = self.setup_verified()
+        cases = (
+            ("?DOO_fixture_get_field?", "allow"),
+            ("?DOO_fixture_get_model?", "allow"),
+            ("?DOO_fixture_search", "ask"),
+        )
+        for pattern, effect in cases:
+            with self.subTest(pattern=pattern, effect=effect):
+                lines = make_verified_architect_lines() + (f'  "{pattern}": {effect}',)
                 agents["architect.md"] = make_agent(lines)
                 self.check_bad(
                     config=config,
