@@ -24,6 +24,14 @@ permission:
   # permission BROWSER_*: deny).
   BROWSER_*: deny
   OPENROUTER_*: allow
+  # #619 (MADR-0040): official Odoo 20 MCP stays denied by default; exact
+  # runtime wire IDs are not verified yet, so no tool-level ask/allow rule may
+  # exist. Built-in MCP resource list/read actions are denied for ODOO (gate 25).
+  ODOO_*: deny
+  opencode_list_mcp_resources:
+    ODOO: deny
+  opencode_read_mcp_resource:
+    "ODOO:*": deny
 ---
 
 You are Coach.
