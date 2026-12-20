@@ -175,7 +175,7 @@ python3 harness/config-validation/test_dod_closeout_verifier.py || fail "test_do
 # Tier B (test_check_github_mcp_installer.py); the behavioral installer suite
 # is test_install_github_mcp.py.
 python3 harness/config-validation/check_github_mcp_installer.py . || fail "check_github_mcp_installer.py failed"
-# gate 21 Odoo 20 MCP offline/static invariants (#619, MADR-0040): one
+# gate 25 Odoo 20 MCP offline/static invariants (#619, MADR-0040): one
 # disabled-by-default V2 mcp.servers.ODOO remote entry with the HTTPS env
 # placeholder, codemode/pool off and finite timeout; root/all-agent legacy
 # permission ODOO_* deny + narrow built-in MCP resource denies; no V2
