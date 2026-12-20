@@ -76,6 +76,7 @@ MADR_STATUS_RE = re.compile(
     r"^- \*\*Status:\*\* (proposed|accepted)( \(superseded by MADR-\d{4}\))?$"
 )
 BASE_POLICY: tuple[tuple[str, str, str], ...] = (("*", "*", "allow"),)
+LEGACY_ACTION_ALIASES = {"bash": "shell", "task": "subagent"}
 
 DOC_REQUIREMENTS: dict[str, tuple[str, ...]] = {
     "docs/architecture/arc42/01-context-and-building-blocks.md": (
@@ -459,24 +460,54 @@ def load_policy_fixture(root: Path, failures: list[str]) -> dict[str, object] | 
     }
 
 
-def _expand_rules(permission: dict[str, object]) -> list[tuple[str, str, str]]:
-    """Expand the relevant legacy permission entries in file order."""
+def _expand_rules(
+    permission: dict[str, object],
+) -> list[tuple[str, str, str]]:
+    """Expand ALL ordered legacy permission entries (last-match-wins)."""
     rules: list[tuple[str, str, str]] = []
     for key, value in permission.items():
         if not isinstance(key, str):
             continue
-        if key.upper().startswith("ODOO"):
-            if isinstance(value, str):
-                rules.append((key, "*", value))
-            continue
-        if key in ("opencode_list_mcp_resources", "opencode_read_mcp_resource"):
-            if isinstance(value, dict):
-                for resource, effect in value.items():
-                    if isinstance(resource, str) and isinstance(effect, str):
-                        rules.append((key, resource, effect))
-            elif isinstance(value, str):
-                rules.append((key, "*", value))
+        action = LEGACY_ACTION_ALIASES.get(key, key)
+        if isinstance(value, str):
+            rules.append((action, "*", value))
+        elif isinstance(value, dict):
+            for resource, effect in value.items():
+                if isinstance(resource, str) and isinstance(effect, str):
+                    rules.append((action, resource, effect))
     return rules
+
+
+def _policy_probes(
+    verified: bool,
+    tools: dict[str, object],
+    agent_name: str | None,
+) -> list[tuple[str, str, str]]:
+    """Representative resolution probes for committed agents and built-ins."""
+    probes = [
+        ("ODOO_unknown_probe", "*", "deny"),
+        ("ODOO_write_probe_create", "*", "deny"),
+        ("ODOO_write_probe_update", "*", "deny"),
+        ("ODOO_navigation_probe", "*", "deny"),
+        ("opencode_list_mcp_resources", "ODOO", "deny"),
+        ("opencode_read_mcp_resource", "ODOO:probe_resource", "deny"),
+        ("opencode_list_mcp_resources", "OTHER", "allow"),
+        ("opencode_read_mcp_resource", "OTHER:probe_resource", "allow"),
+    ]
+    if verified:
+        for display_name, _readonly, disposition in EXPECTED_TOOLS:
+            entry = tools[display_name]
+            assert isinstance(entry, dict)
+            wire_id = entry.get("wire_id")
+            if isinstance(wire_id, str):
+                expected = (
+                    "ask"
+                    if disposition == "architect-ask-once"
+                    and agent_name == "architect.md"
+                    else "deny"
+                )
+                probes.append((wire_id, "*", expected))
+    return probes
 
 
 def _matches(pattern: str, value: str) -> bool:
@@ -523,6 +554,17 @@ def check_agent_specs(
     expected_architect_odoo = [("ODOO_*", "deny")] + [
         (wire_id, "ask") for wire_id, _ in ask_wire_ids
     ]
+    if root_permission is not None:
+        root_rules = [*BASE_POLICY, *_expand_rules(root_permission)]
+        for action, resource, expected in _policy_probes(verified, tools, None):
+            resolved = resolve_permission(root_rules, action, resource)
+            if resolved != expected:
+                failures.append(
+                    f"root-only/built-in: resolved permission for action "
+                    f"'{action}' resource '{resource}' must be '{expected}' "
+                    f"(last-match-wins over all ordered root legacy rules, "
+                    f"MADR-0040); got '{resolved}'"
+                )
     for agent in agent_files:
         rel = agent.relative_to(root)
         text = agent.read_text(encoding="utf-8")
@@ -628,30 +670,9 @@ def check_agent_specs(
                 *_expand_rules(root_permission),
                 *_expand_rules(permission),
             ]
-            probes = [
-                ("ODOO_unknown_probe", "*", "deny"),
-                ("ODOO_write_probe_create", "*", "deny"),
-                ("ODOO_write_probe_update", "*", "deny"),
-                ("ODOO_navigation_probe", "*", "deny"),
-                ("opencode_list_mcp_resources", "ODOO", "deny"),
-                ("opencode_read_mcp_resource", "ODOO:probe_resource", "deny"),
-                ("opencode_list_mcp_resources", "OTHER", "allow"),
-                ("opencode_read_mcp_resource", "OTHER:probe_resource", "allow"),
-            ]
-            if verified:
-                for display_name, _readonly, disposition in EXPECTED_TOOLS:
-                    entry = tools[display_name]
-                    assert isinstance(entry, dict)
-                    wire_id = entry.get("wire_id")
-                    if isinstance(wire_id, str):
-                        expected = (
-                            "ask"
-                            if disposition == "architect-ask-once"
-                            and agent.name == "architect.md"
-                            else "deny"
-                        )
-                        probes.append((wire_id, "*", expected))
-            for action, resource, expected in probes:
+            for action, resource, expected in _policy_probes(
+                verified, tools, agent.name
+            ):
                 resolved = resolve_permission(rules, action, resource)
                 if resolved != expected:
                     failures.append(

@@ -536,6 +536,36 @@ class PermissionPolicyTest(OdooCheckerTestCase):
             expected="extra.md",
         )
 
+    def test_root_later_wildcard_override_fails_for_builtins(self) -> None:
+        for effect in ("allow", "ask"):
+            with self.subTest(effect=effect):
+                config = valid_config()
+                config["permission"]["*"] = effect
+                self.check_bad(config=config, expected="root-only")
+
+    def test_root_later_action_glob_override_fails_for_builtins(self) -> None:
+        for effect in ("allow", "ask"):
+            with self.subTest(effect=effect):
+                config = valid_config()
+                config["permission"]["opencode_*"] = effect
+                self.check_bad(config=config, expected="root-only")
+
+    def test_agent_later_wildcard_override_fails(self) -> None:
+        for effect in ("allow", "ask"):
+            with self.subTest(effect=effect):
+                lines = DEFAULT_PERMISSION_LINES + (f'  "*": {effect}',)
+                self.check_bad(
+                    agent_overrides={"developer.md": make_agent(lines)},
+                    expected="resolved permission",
+                )
+
+    def test_agent_later_action_glob_override_fails(self) -> None:
+        lines = DEFAULT_PERMISSION_LINES + ('  "opencode_*": "ask"',)
+        self.check_bad(
+            agent_overrides={"devops.md": make_agent(lines)},
+            expected="resolved permission",
+        )
+
 
 class VerifiedMappingTest(OdooCheckerTestCase):
     def setup_verified(
@@ -563,6 +593,19 @@ class VerifiedMappingTest(OdooCheckerTestCase):
             agent_overrides=agents,
             expected="wire",
         )
+
+    def test_verified_architect_later_wildcard_override_fails(self) -> None:
+        config, fixture, agents = self.setup_verified()
+        for effect in ("allow", "ask"):
+            with self.subTest(effect=effect):
+                lines = make_verified_architect_lines() + (f'  "*": {effect}',)
+                agents["architect.md"] = make_agent(lines)
+                self.check_bad(
+                    config=config,
+                    fixture=fixture,
+                    agent_overrides=agents,
+                    expected="resolved permission",
+                )
 
     def test_architect_ask_before_wildcard_deny_fails(self) -> None:
         config, fixture, _ = self.setup_verified()
