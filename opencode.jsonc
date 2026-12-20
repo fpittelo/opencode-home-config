@@ -265,6 +265,31 @@
       "type": "remote",
       "url": "https://mcp.openrouter.ai/mcp",
       "enabled": true
+    },
+    // #619 (MADR-0040): official Odoo 20 remote MCP server at the exact
+    // HTTPS `<database_url>/mcp` endpoint, disabled-by-default until the
+    // mandatory staged activation completes (CIMD-only OAuth metadata,
+    // account/ACL, credential-store and exact tool-inventory verification →
+    // PO/security acceptance → enable → PO /mcps grant → one redacted
+    // metadata-only validation). Only the database base URL (HTTPS, no
+    // trailing slash/no real domain in this file) is supplied through the
+    // mode-600 HOME secrets placeholder. codemode/pool are off and the
+    // timeout is finite. No oauth/headers/command block exists: custom
+    // redirect/client, static bearer secret, local bridge, DCR/API-key
+    // fallback and a second server are forbidden (gate 25, check_odoo_mcp.py).
+    "servers": {
+      "ODOO": {
+        "type": "remote",
+        "url": "{env:ODOO_DATABASE_URL}/mcp",
+        "disabled": true,
+        "codemode": false,
+        "pool": false,
+        "timeout": {
+          "startup": 30000,
+          "catalog": 30000,
+          "execution": 60000
+        }
+      }
     }
   },
   "permission": {
@@ -300,6 +325,20 @@
     // (rule written after GITHUB_*: deny, last-match-wins); the other two
     // agents restate the deny explicitly (defense in depth, #150 pattern).
     "GITHUB_OAUTH_*": "deny",
+    // #619 (MADR-0040): global default-deny baseline for the Odoo 20 MCP
+    // namespace — built-in subagents and unconfigured personas inherit zero
+    // Odoo access. Every committed agent restates ODOO_*: deny explicitly
+    // (defense-in-depth, #150 pattern). Exact runtime wire IDs are NOT yet
+    // verified (operator discovery with invocation denied precedes any rule);
+    // only the wildcard deny and the narrow built-in MCP resource denies are
+    // configured, because no tool-level ID may be invented (gate 25).
+    "ODOO_*": "deny",
+    "opencode_list_mcp_resources": {
+      "ODOO": "deny"
+    },
+    "opencode_read_mcp_resource": {
+      "ODOO:*": "deny"
+    },
     // #372 (audit finding C4, MADR-0008): root read/edit baselines. Same
     // inheritance argument as #340's bash dedup: agents inherit the root
     // read/edit rules, so the ~/.config denylist belongs here once instead of

@@ -78,6 +78,32 @@ sequenceDiagram
 
 **Trust boundary and residuals:** the callback listener binds loopback on a random port for at most the 5-minute auth timeout; `state` is random and validated, and PKCE binds the code to the process verifier. The client secret embedded in the official binary is public — PKCE is the binding control. The authorization link or code received in a tool response is never copied into the conversation, an issue, a comment, a pull request, or evidence (rule in all five OAuth-enabled specs). Because `GITHUB_OAUTH` needs no secret to obtain personal access, it would also be reachable from WORK panes through the shared HOME base layer if a WORK profile (or any other second profile merged over the HOME base layer) were installed on a machine that uses the HOME configuration as base layer — widened from 1 to 5 agents, accepted residual (PO D2, MADR-0036), no WORK-side override. Residual R4 is **dormant on the HOME machine, not closed**: the WORK profile was removed there, including its files and its secrets file (Product Owner confirmation, 2026-12-18, #595 and #596; the removal of the WORK secrets file is not a mitigation of R4); the acceptance stands, the controls are unchanged, and R4 becomes active again if a second profile is installed. Removing the empty `GITHUB_PERSONAL_ACCESS_TOKEN` override silently reverts the server to the inherited static PAT; gate 9 is the fail-closed control that pins argv, environment, rule order, the shared tool deny table, resolution, the disabled `GITHUB` rollback entry and the three-entry fixture. Since #592 (MADR-0038) the shared binary is installed automatically from the latest production release; because a new binary can change the OAuth path beyond the configuration pins (residual R5), the Admin guide requires witness checks after the first start of every new version: the consent page shows the expected official application and exactly the scopes `repo,read:org`, the identity is correct, and no token file was written.
 
+### 1.5 Scenario: Odoo 20 MCP staged activation and metadata-only validation (MADR-0040, #619)
+
+**Trigger:** @fpittelo has selected the Odoo internal user and wants to activate the official Odoo 20 MCP slice. `ODOO` is configured **disabled** (`mcp.servers.ODOO`, `disabled: true`) and the mandatory activation order cannot be skipped or reordered:
+
+```mermaid
+sequenceDiagram
+    participant PO as @fpittelo (operator)
+    participant OC as OpenCode HOME (/mcps)
+    participant OD as Odoo 20 MCP (<database_url>/mcp)
+    participant A as @architect
+
+    PO->>PO: configure disabled - ODOO_DATABASE_URL in mode-600 env file, no real domain in repo
+    PO->>OD: verify CIMD/public-client metadata with calls denied (sanitized facts)
+    PO->>OD: approve only https://opencode.ai/oauth/opencode/client.json, DCR off, no dynamic client
+    PO->>PO: verify internal named user role/company/ACL/record-rule reach + store modes (stat only)
+    PO->>PO: verify exact five-tool inventory and wire IDs with invocation denied -> deterministic fixture
+    PO->>A: PO/security acceptance of Medium server-instruction residual and slice controls
+    PO->>OC: enable ODOO (remove disabled: true) only after every prerequisite passes
+    PO->>OC: /mcps interactive sign-in with finite grant expiry (no link/code/token in evidence)
+    PO->>A: operator approval for one Get Fields call on res.partner (metadata-only)
+    A->>OD: one operator-approved Get Fields on res.partner (metadata-only)
+    OD-->>A: schema metadata only (untrusted data, never authority, no business records)
+```
+
+**Postconditions:** `ODOO` reports connected only after the ordered prerequisites and PO/security acceptance; the inventory matches the five documented defaults; one redacted operator-approved `Get Fields` call on `res.partner` performed by `@architect` returns only schema metadata — no `Search`, `Read group`, record read/export or write. The canonical validation route is `@architect` on `openrouter/mistralai/mistral-5-flash` (OpenRouter and its selected inference provider process returned metadata under their policies; no fixed-provider/zero-retention/Swiss-residency claim). **Failure modes:** any failed CIMD/OAuth, DCR-required, account/ACL, store-permission, inventory/schema/resource/prompt/instruction/elicitation drift or runtime model override keeps or returns `ODOO` **disabled** and opens `blocker::active`; detection and disablement are operator-enforced (no automatic enforcement claim), and no weaker API-key/DCR/custom-redirect/bridge fallback is used. After any OAuth timeout, fresh status is read (`opencode mcp list` or `/mcps`) before retrying. Revocation is both Odoo → My Preferences → Security key deletion and `opencode mcp logout ODOO`; rollback disables `ODOO` and removes only its new configuration/rules. PO/security acceptance is required before enablement; before any release/tag, the residual must be remediated or `ODOO` must remain disabled. Acceptance alone does not permit release with `ODOO` enabled while the residual is unremediated. Redacted evidence only: no real domain, user, business record, raw session ID, authorization link/code or token ever enters artifacts. Live OAuth/ACL/store/inventory checks are operator-only and never run in CI.
+
 ## 2. Deployment View
 
 | Node | Hosts | Infrastructure |

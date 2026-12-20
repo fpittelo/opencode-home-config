@@ -175,4 +175,14 @@ python3 harness/config-validation/test_dod_closeout_verifier.py || fail "test_do
 # Tier B (test_check_github_mcp_installer.py); the behavioral installer suite
 # is test_install_github_mcp.py.
 python3 harness/config-validation/check_github_mcp_installer.py . || fail "check_github_mcp_installer.py failed"
+# gate 25 Odoo 20 MCP offline/static invariants (#619, MADR-0040): one
+# disabled-by-default V2 mcp.servers.ODOO remote entry with the HTTPS env
+# placeholder, codemode/pool off and finite timeout; root/all-agent legacy
+# permission ODOO_* deny + narrow built-in MCP resource denies; no V2
+# permissions mix on legacy agent files; deterministic fixture with no
+# invented wire-level tool IDs until verified mapping; MADR-0040/arc42/Admin
+# docs presence. Live OAuth/ACL/store/inventory checks remain operator-only,
+# never CI. Direct checker run: the negative-fixture suite is Tier B
+# (test_check_odoo_mcp.py).
+python3 harness/config-validation/check_odoo_mcp.py . || fail "check_odoo_mcp.py failed"
 echo "PASS run-config-gate: all gates green (${REPO_ROOT})"

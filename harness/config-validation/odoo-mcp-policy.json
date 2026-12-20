@@ -1,0 +1,44 @@
+{
+  "opencode_version_probed": "2.6.5",
+  "wire_ids_verified": false,
+  "resource_denies": {
+    "opencode_list_mcp_resources": {
+      "ODOO": "deny"
+    },
+    "opencode_read_mcp_resource": {
+      "ODOO:*": "deny"
+    }
+  },
+  "default_tools": [
+    {
+      "display_name": "AI Tool: Get Fields",
+      "readonly_hint": true,
+      "disposition": "architect-ask-once",
+      "wire_id": null
+    },
+    {
+      "display_name": "AI Tool: Get Models",
+      "readonly_hint": true,
+      "disposition": "architect-ask-once",
+      "wire_id": null
+    },
+    {
+      "display_name": "AI Tool: MCP Retrieve initial context",
+      "readonly_hint": true,
+      "disposition": "deny",
+      "wire_id": null
+    },
+    {
+      "display_name": "AI Tool: Search",
+      "readonly_hint": true,
+      "disposition": "deny",
+      "wire_id": null
+    },
+    {
+      "display_name": "AI Tool: Read group",
+      "readonly_hint": true,
+      "disposition": "deny",
+      "wire_id": null
+    }
+  ]
+}
