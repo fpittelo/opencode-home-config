@@ -1,0 +1,13 @@
+{
+  "server": "HOSTINGER",
+  "unknown_disposition": "deny",
+  "tools": {
+    "search": "read",
+    "execute-read": "read",
+    "multi-execute-read": "read",
+    "execute-write": "write",
+    "multi-execute-write": "write",
+    "execute-destructive": "delete",
+    "multi-execute-destructive": "delete"
+  }
+}

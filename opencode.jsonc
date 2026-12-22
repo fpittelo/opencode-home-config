@@ -334,6 +334,12 @@
     "opencode_read_mcp_resource": {
       "HOSTINGER:*": "deny"
     },
+    // #623 (MADR-0041, @cyber-security Phase B C2): the connected Hostinger
+    // server exposes 18 HOSTINGER:* skills in the catalog of every agent;
+    // the skill-action namespace deny hides/denies them fail-closed.
+    "skill": {
+      "HOSTINGER:*": "deny"
+    },
     // #372 (audit finding C4, MADR-0008): root read/edit baselines. Same
     // inheritance argument as #340's bash dedup: agents inherit the root
     // read/edit rules, so the ~/.config denylist belongs here once instead of

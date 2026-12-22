@@ -175,4 +175,16 @@ python3 harness/config-validation/test_dod_closeout_verifier.py || fail "test_do
 # Tier B (test_check_github_mcp_installer.py); the behavioral installer suite
 # is test_install_github_mcp.py.
 python3 harness/config-validation/check_github_mcp_installer.py . || fail "check_github_mcp_installer.py failed"
+# gate 25 Hostinger API MCP invariants (#623, MADR-0041): one enabled V2
+# mcp.servers.HOSTINGER hosted remote entry (exact URL, OAuth defaults, no
+# oauth/headers/command/environment/API key, codemode/pool off, finite pinned
+# timeout); no HOSTINGER_API_TOKEN anywhere in opencode.jsonc or agents/*.md;
+# root HOSTINGER_* deny + built-in MCP resource denies + skill namespace deny
+# for HOSTINGER:*; exact per-agent tier allow/delete-deny sets bound
+# bidirectionally to the committed 7-tool classification fixture (read/
+# write/delete; unknown rule names fail; no wildcard allow anywhere); and
+# non-executing last-match-wins permission-engine probes for every agent.
+# Direct checker run: the negative-fixture suite is Tier B
+# (test_check_hostinger_mcp.py).
+python3 harness/config-validation/check_hostinger_mcp.py . || fail "check_hostinger_mcp.py failed"
 echo "PASS run-config-gate: all gates green (${REPO_ROOT})"
