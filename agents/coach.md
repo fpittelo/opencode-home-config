@@ -24,6 +24,16 @@ permission:
   # permission BROWSER_*: deny).
   BROWSER_*: deny
   OPENROUTER_*: allow
+  # #623 (MADR-0041): Hostinger API MCP stays denied for this agent; built-in
+  # MCP resource list/read actions and the server-provided HOSTINGER:* skills
+  # channel are denied too (fail-closed, no wildcard allow).
+  HOSTINGER_*: deny
+  opencode_list_mcp_resources:
+    HOSTINGER: deny
+  opencode_read_mcp_resource:
+    "HOSTINGER:*": deny
+  skill:
+    "HOSTINGER:*": deny
 ---
 
 You are Coach.
