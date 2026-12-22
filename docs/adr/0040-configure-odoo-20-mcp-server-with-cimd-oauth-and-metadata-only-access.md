@@ -1,6 +1,6 @@
 # MADR-0040: Configure the official Odoo 20 MCP server with CIMD OAuth and metadata-only access
 
-- **Status:** proposed
+- **Status:** superseded (superseded by MADR-0041)
 - **Date:** 2026-12-20
 - **Deciders:** @fpittelo (Product Owner), @architect (author), @cyber-security (threat-model review baseline)
 
