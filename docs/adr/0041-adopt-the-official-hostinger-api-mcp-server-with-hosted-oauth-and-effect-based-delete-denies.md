@@ -1,6 +1,6 @@
 # MADR-0041: Adopt the official Hostinger API MCP server with hosted OAuth and effect-based delete denies
 
-- **Status:** proposed
+- **Status:** accepted
 - **Date:** 2026-12-22
 - **Deciders:** @fpittelo (Product Owner), @architect (author), @cyber-security (threat-model review baseline)
 
@@ -80,13 +80,13 @@ Chosen option: **Option 1 — official Hostinger API MCP server on the hosted re
 
 | # | Residual / decision | Status |
 | :--- | :--- | :--- |
-| 1 | Non-delete mutation scope for `@devops` — allowed across product areas (hosting, DNS, mailboxes, VPS, ecommerce, subscriptions/payments) | **Pending PO sign-off** |
+| 1 | Non-delete mutation scope for `@devops` — allowed across product areas (hosting, DNS, mailboxes, VPS, ecommerce, subscriptions/payments) | **ACCEPTED by PO 2026-12-22** |
 | 2 | DCR fallback if used (registration method actually used by OpenCode) | **ACCEPTED by PO 2026-12-22 — CIMD not advertised; DCR used** |
-| 3 | Operator-enforced drift re-inventory (tool list and **risk-tier changes**); same-name behavior change invisible | **Pending PO sign-off** |
-| 4 | Account-wide OAuth scope vs client-side tool denies — **qualified**: grant completed without a displayed consent page; requested scope `mcp:use` per discovery metadata; granted scope **UNVERIFIED** (observed 2026-12-22) | **Pending PO sign-off** |
-| 5 | Prompt-injection residual including read→write chain (extended to server-provided skills) | **Pending PO sign-off** |
-| 6 | Shared same-UID credential store (not profile isolation) | **Pending PO sign-off** |
-| 7 | Single-account attribution/audit limits (local session transcripts only) | **Pending PO sign-off** |
+| 3 | Operator-enforced drift re-inventory (tool list and **risk-tier changes**); same-name behavior change invisible | **ACCEPTED by PO 2026-12-22** |
+| 4 | Account-wide OAuth scope vs client-side tool denies — **qualified**: grant completed without a displayed consent page; requested scope `mcp:use` per discovery metadata; granted scope **UNVERIFIED** (observed 2026-12-22) | **ACCEPTED by PO 2026-12-22 (qualified — no consent page displayed; granted scope UNVERIFIED)** |
+| 5 | Prompt-injection residual including read→write chain (extended to server-provided skills) | **ACCEPTED by PO 2026-12-22** |
+| 6 | Shared same-UID credential store (not profile isolation) | **ACCEPTED by PO 2026-12-22** |
+| 7 | Single-account attribution/audit limits (local session transcripts only) | **ACCEPTED by PO 2026-12-22** |
 | 8 | No user-facing Hostinger-side OAuth grant revoke page (PO-confirmed 2026-12-22) — revocation via AS revocation endpoint + `opencode mcp logout HOSTINGER` | **ACCEPTED by PO 2026-12-22** |
 
 ## Consequences
