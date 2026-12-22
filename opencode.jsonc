@@ -265,6 +265,25 @@
       "type": "remote",
       "url": "https://mcp.openrouter.ai/mcp",
       "enabled": true
+    },
+    // #623 (MADR-0041): official Hostinger API MCP, hosted remote endpoint with
+    // OAuth 2.1 at V2 defaults (no oauth/headers/command block, no API token or
+    // local server). Enabled by default (no `disabled` key); codemode/pool are
+    // off and the timeout is finite. HOSTINGER is the only server under V2
+    // `mcp.servers` (legacy entries are untouched). Phase A baseline only —
+    // per-tool permission rules arrive after the operator tool inventory.
+    "servers": {
+      "HOSTINGER": {
+        "type": "remote",
+        "url": "https://mcp.hostinger.com",
+        "codemode": false,
+        "pool": false,
+        "timeout": {
+          "startup": 30000,
+          "catalog": 30000,
+          "execution": 60000
+        }
+      }
     }
   },
   "permission": {
@@ -300,6 +319,21 @@
     // (rule written after GITHUB_*: deny, last-match-wins); the other two
     // agents restate the deny explicitly (defense in depth, #150 pattern).
     "GITHUB_OAUTH_*": "deny",
+    // #623 (MADR-0041): global default-deny baseline for the Hostinger API MCP
+    // namespace — built-in subagents and unconfigured personas inherit zero
+    // Hostinger access. Every committed agent restates HOSTINGER_*: deny
+    // explicitly (defense in depth, #150 pattern). Phase A baseline only: no
+    // tool-level rule exists until the operator tool inventory is classified
+    // (Phase C); built-in MCP resource list/read actions are denied for
+    // HOSTINGER. No wildcard allow anywhere — unknown/dynamic tools stay
+    // denied.
+    "HOSTINGER_*": "deny",
+    "opencode_list_mcp_resources": {
+      "HOSTINGER": "deny"
+    },
+    "opencode_read_mcp_resource": {
+      "HOSTINGER:*": "deny"
+    },
     // #372 (audit finding C4, MADR-0008): root read/edit baselines. Same
     // inheritance argument as #340's bash dedup: agents inherit the root
     // read/edit rules, so the ~/.config denylist belongs here once instead of

@@ -43,6 +43,14 @@ permission:
   # BROWSER_*: deny).
   BROWSER_*: allow
   OPENROUTER_*: deny
+  # #623 (MADR-0041): Hostinger API MCP stays denied by default; exact runtime
+  # wire IDs are not verified yet, so no tool-level allow/deny rule may exist.
+  # Built-in MCP resource list/read actions are denied for HOSTINGER.
+  HOSTINGER_*: deny
+  opencode_list_mcp_resources:
+    HOSTINGER: deny
+  opencode_read_mcp_resource:
+    "HOSTINGER:*": deny
 ---
 
 You are the Developer on the **HOME SCRUM Team** for the personal software projects and agentic ecosystem of **Frederic Pitteloud (@fpittelo)**.
