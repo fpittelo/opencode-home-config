@@ -78,6 +78,39 @@ sequenceDiagram
 
 **Trust boundary and residuals:** the callback listener binds loopback on a random port for at most the 5-minute auth timeout; `state` is random and validated, and PKCE binds the code to the process verifier. The client secret embedded in the official binary is public — PKCE is the binding control. The authorization link or code received in a tool response is never copied into the conversation, an issue, a comment, a pull request, or evidence (rule in all five OAuth-enabled specs). Because `GITHUB_OAUTH` needs no secret to obtain personal access, it would also be reachable from WORK panes through the shared HOME base layer if a WORK profile (or any other second profile merged over the HOME base layer) were installed on a machine that uses the HOME configuration as base layer — widened from 1 to 5 agents, accepted residual (PO D2, MADR-0036), no WORK-side override. Residual R4 is **dormant on the HOME machine, not closed**: the WORK profile was removed there, including its files and its secrets file (Product Owner confirmation, 2026-12-18, #595 and #596; the removal of the WORK secrets file is not a mitigation of R4); the acceptance stands, the controls are unchanged, and R4 becomes active again if a second profile is installed. Removing the empty `GITHUB_PERSONAL_ACCESS_TOKEN` override silently reverts the server to the inherited static PAT; gate 9 is the fail-closed control that pins argv, environment, rule order, the shared tool deny table, resolution, the disabled `GITHUB` rollback entry and the three-entry fixture. Since #592 (MADR-0038) the shared binary is installed automatically from the latest production release; because a new binary can change the OAuth path beyond the configuration pins (residual R5), the Admin guide requires witness checks after the first start of every new version: the consent page shows the expected official application and exactly the scopes `repo,read:org`, the identity is correct, and no token file was written.
 
+### 1.5 Scenario: Hostinger API MCP OAuth connect, inventory and permission-filtered tool call (MADR-0041, #623)
+
+**Trigger:** the operator wants to connect the HOME profile to the official Hostinger API MCP server (`HOSTINGER`, hosted remote `https://mcp.hostinger.com`, OAuth 2.1 browser sign-in). The tool list is **dynamic** (fetched at startup); the Phase A baseline denies `HOSTINGER_*` for every agent, and the inventory/classification/per-agent rules arrive in Phase B/C.
+
+```mermaid
+sequenceDiagram
+    participant PO as @fpittelo (operator)
+    participant OC as OpenCode HOME (/mcps)
+    participant AS as Hostinger AS (auth.hostinger.com)
+    participant M as Hostinger MCP (mcp.hostinger.com)
+    participant A as Agent
+
+    PO->>OC: /mcps connect HOSTINGER (or opencode mcp auth HOSTINGER)
+    OC->>M: discover protected-resource metadata (resource mcp.hostinger.com, scopes mcp:use)
+    OC->>AS: discover AS metadata (public client none + PKCE S256, DCR advertised, CIMD not advertised)
+    OC->>AS: Dynamic Client Registration (DCR — PO-accepted row #2, no token or custom client)
+    AS->>PO: browser consent page (client name, requested scope mcp:use)
+    PO->>PO: record sanitized consent witness (client name, requested/granted scopes — no link/code/token)
+    AS-->>OC: authorization code + token (authorization_code, refresh_token) in external credential store
+    PO->>OC: tool inventory with calls denied (dynamic tool list fetched at startup)
+    OC->>M: initialize + tools/list only (no tool call) — record exact wire names in the classification fixture (Phase B/C)
+    OC->>OC: Phase A deny baseline — unknown/dynamic names stay denied for every agent
+    A->>OC: permission-filtered tool call (@architect/@cyber-security read-only, @devops read/write except all deletes forbidden, others denied)
+    OC->>M: only an allowed, inventoried tool call reaches the server
+    M-->>A: result is untrusted data (no content-driven chaining — read never triggers a write)
+    PO->>AS: revocation — RFC 7009 revocation endpoint (no user-facing Hostinger grant page, PO-accepted row #8)
+    PO->>OC: opencode mcp logout HOSTINGER (rollback = revert the change + revoke the grant)
+```
+
+**Postconditions:** `HOSTINGER` connects at OpenCode V2 OAuth defaults — no API token, headers, command, custom redirect/client, local server or bridge; credentials live only in OpenCode's external credential store (shared same-UID `~/.local/share/opencode`, verified by `stat` metadata only). DCR was the registration method actually used (CIMD not advertised; PO sign-off row #2 accepted 2026-12-22). The consent-page client name and requested/granted scopes are recorded sanitized; authorization links, codes, tokens, raw session IDs and account data never enter the conversation, issues, comments, PRs, logs or evidence (MADR-0035 C3 rule). The inventory runs with calls denied and yields the exact wire-level tool names into the effect-based classification fixture; **no wildcard allow** exists and tools absent from the fixture stay denied.
+
+**Failure modes:** after any OAuth timeout, obtain fresh status (`opencode mcp list` or `/mcps`) before retrying — the write/grant may already have occurred (MADR-0036). Absence of a safe registration path stops the rollout with `HOSTINGER` unconfigured/disabled and `blocker::active`. Tool-list drift is operator-enforced (re-inventory and reclassify in a reviewed change; same-name behavior change invisible — accepted residual). MCP permissions cannot constrain tool arguments, so the operator reviews current-turn arguments (argument-level destructive-write residual). Client-side denies do not reduce the account-wide OAuth scope (PO sign-off row #4), and Hostinger-side attribution is per-account (local session transcripts are the only per-agent record). Revocation = the AS RFC 7009 revocation endpoint **and** `opencode mcp logout HOSTINGER`; rollback = revert the change and revoke the grant.
+
 ## 2. Deployment View
 
 | Node | Hosts | Infrastructure |
