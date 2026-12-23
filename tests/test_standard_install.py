@@ -19,8 +19,10 @@
 #     sourced via rc) receives every `{env:VAR}` referenced by opencode.jsonc
 #     without any OPENCODE_CONFIG/OPENCODE_CONFIG_DIR requirement.
 #   - AC5: retained non-profile guards (symlinks, herdr pin, playwright
-#     integrity, podman guard/pre-pull, git identity guard, weekly timer units,
-#     .gitignore coverage).
+#     integrity, podman presence guard, git identity guard, weekly timer
+#     units, .gitignore coverage). #635 (MADR-0043): the four-variable secrets
+#     template, retired INTERVALS_API_KEY/INTERVALS_ATHLETE_ID line-wise
+#     scrub, and no Coach image pre-pull (podman remains harness-only).
 #
 # LIVE-HOST SAFETY: every behavioral test runs install.sh against a
 # SANDBOXED fake $HOME with stubbed systemctl (no systemd user session),
@@ -94,8 +96,6 @@ TEMPLATE_VARS = (
     "EPFL_AI_API_KEY",
     "GITHUB_PERSONAL_ACCESS_TOKEN",
     "GITHUB_TOKEN_CODE_REVIEWER",
-    "INTERVALS_API_KEY",
-    "INTERVALS_ATHLETE_ID",
 )
 
 # The live legacy switcher block (uncommented variant, references
@@ -337,6 +337,8 @@ class TestStandardInstallBase(unittest.TestCase):
             content = secrets.read_text(encoding="utf-8")
             for var in TEMPLATE_VARS:
                 self.assertIn(f'export {var}=""', content)
+            for retired in ("INTERVALS_API_KEY", "INTERVALS_ATHLETE_ID"):
+                self.assertNotIn(retired, content)
             self.assertTrue(content.endswith("\n"), "secrets file must end with a newline")
             self.assertFalse(
                 (dest / LEGACY_SECRETS_NAME).exists(),
@@ -438,7 +440,7 @@ class TestSecretsMigrationMatrix(unittest.TestCase):
             old = dest / LEGACY_SECRETS_NAME
             old.write_text(
                 'export OPENROUTER_HOME_API_KEY="fake-migration-marker"\n'
-                'export INTERVALS_API_KEY="fake-intervals-marker"\n',
+                'export GITHUB_PERSONAL_ACCESS_TOKEN="fake-migration-gh-marker"\n',
                 encoding="utf-8",
             )
             os.chmod(old, 0o644)
@@ -451,11 +453,11 @@ class TestSecretsMigrationMatrix(unittest.TestCase):
             self._assert_mode_600(new)
             content = new.read_text(encoding="utf-8")
             self.assertIn("fake-migration-marker", content)
-            self.assertIn("fake-intervals-marker", content)
+            self.assertIn("fake-migration-gh-marker", content)
             self.assertTrue(content.endswith("\n"))
             self.assertFalse(old.exists(), "old .secrets-home.env must be removed")
             self._assert_no_print(
-                result, "fake-migration-marker", "fake-intervals-marker"
+                result, "fake-migration-marker", "fake-migration-gh-marker"
             )
 
     def test_neither_exists_creates_the_six_variable_template(self) -> None:
@@ -559,6 +561,7 @@ class TestSecretsMigrationMatrix(unittest.TestCase):
             self._assert_mode_600(new)
             content = new.read_text(encoding="utf-8")
             self.assertIn('export OPENROUTER_HOME_API_KEY=""', content)
+            self.assertNotIn("INTERVALS_API_KEY", content)
             self.assertTrue(content.endswith("\n"))
             self.assertFalse(old.exists())
 
@@ -585,6 +588,78 @@ class TestSecretsMigrationMatrix(unittest.TestCase):
             self._assert_mode_600(new)
             self.assertTrue(content.endswith("\n"))
             self._assert_no_print(result, "fake-project-pat-marker")
+
+    def test_intervals_api_secrets_are_scrubbed_from_populated_file(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            fake_home = _make_fake_home(Path(tmp))
+            dest = _dest(fake_home)
+            dest.mkdir(parents=True)
+            new = dest / SECRETS_NAME
+            new.write_text(
+                'export OPENROUTER_HOME_API_KEY="fake-keep-marker"\n'
+                'export INTERVALS_API_KEY="fake-intervals-key-marker"\n'
+                'export INTERVALS_ATHLETE_ID="fake-intervals-athlete-marker"\n'
+                'export GITHUB_PERSONAL_ACCESS_TOKEN="fake-gh-marker"\n',
+                encoding="utf-8",
+            )
+            os.chmod(new, 0o600)
+
+            result = run_install(fake_home)
+            self.assertEqual(result.returncode, 0, f"install.sh failed: {result.stderr}")
+            content = new.read_text(encoding="utf-8")
+            self.assertNotIn("INTERVALS_API_KEY", content)
+            self.assertNotIn("INTERVALS_ATHLETE_ID", content)
+            self.assertIn("fake-keep-marker", content)
+            self.assertIn("fake-gh-marker", content)
+            self._assert_mode_600(new)
+            self.assertTrue(content.endswith("\n"))
+            self._assert_no_print(
+                result,
+                "fake-intervals-key-marker",
+                "fake-intervals-athlete-marker",
+            )
+            # Idempotent re-run: no further change, still mode 600, no print.
+            second = run_install(fake_home)
+            self.assertEqual(
+                second.returncode, 0, f"install.sh re-run failed: {second.stderr}"
+            )
+            self.assertEqual(new.read_text(encoding="utf-8"), content)
+            self._assert_mode_600(new)
+            self._assert_no_print(
+                second,
+                "fake-intervals-key-marker",
+                "fake-intervals-athlete-marker",
+            )
+
+    def test_intervals_api_secrets_are_scrubbed_after_migration(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            fake_home = _make_fake_home(Path(tmp))
+            dest = _dest(fake_home)
+            dest.mkdir(parents=True)
+            old = dest / LEGACY_SECRETS_NAME
+            old.write_text(
+                'export OPENROUTER_HOME_API_KEY="fake-migrate-keep"\n'
+                'export INTERVALS_API_KEY="fake-migrate-key-marker"\n'
+                'export INTERVALS_ATHLETE_ID="fake-migrate-athlete-marker"\n',
+                encoding="utf-8",
+            )
+            os.chmod(old, 0o644)
+
+            result = run_install(fake_home)
+            self.assertEqual(result.returncode, 0, f"install.sh failed: {result.stderr}")
+            new = dest / SECRETS_NAME
+            content = new.read_text(encoding="utf-8")
+            self.assertNotIn("INTERVALS_API_KEY", content)
+            self.assertNotIn("INTERVALS_ATHLETE_ID", content)
+            self.assertIn("fake-migrate-keep", content)
+            self._assert_mode_600(new)
+            self.assertTrue(content.endswith("\n"))
+            self.assertFalse(old.exists())
+            self._assert_no_print(
+                result,
+                "fake-migrate-key-marker",
+                "fake-migrate-athlete-marker",
+            )
 
     def test_secrets_are_provisioned_under_umask_077(self) -> None:
         text = install_text()
@@ -894,18 +969,17 @@ class TestPinnedAssetGuards(unittest.TestCase):
 
 
 class TestContainerRuntimeGuard(unittest.TestCase):
-    def test_guard_resolves_podman_specifically_before_the_pre_pull(self) -> None:
+    def test_guard_resolves_podman_specifically_and_no_coach_pull_remains(self) -> None:
         text = install_text()
         self.assertIn('CONTAINER_RUNTIME="podman"', text)
-        guard_pos = text.find('command -v "$CONTAINER_RUNTIME"')
-        pull_pos = text.find('"$CONTAINER_RUNTIME" pull')
-        self.assertNotEqual(guard_pos, -1)
-        self.assertNotEqual(pull_pos, -1)
-        self.assertLess(guard_pos, pull_pos)
+        self.assertNotEqual(text.find('command -v "$CONTAINER_RUNTIME"'), -1)
         self.assertNotIn("docker pull", text)
-        self.assertIn("--policy=missing", text)
+        self.assertNotIn('"$CONTAINER_RUNTIME" pull', text)
+        self.assertNotIn("COACH_MAIN_IMAGE", text)
+        self.assertNotIn("coach:latest", text)
+        self.assertNotIn("Pre-pulling", text)
 
-    def test_guard_aborts_before_any_pull_when_podman_is_absent(self) -> None:
+    def test_guard_aborts_when_podman_is_absent(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             fake_home = _make_fake_home(Path(tmp))
             result = run_install(fake_home, mask_podman=True)
@@ -915,15 +989,17 @@ class TestContainerRuntimeGuard(unittest.TestCase):
             self.assertNotIn("Pre-pulling", result.stdout)
             self.assertNotIn("command not found", result.stderr)
 
-    def test_pre_pull_uses_the_guarded_runtime_token(self) -> None:
+    def test_install_never_invokes_podman_or_pulls_coach_image(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             fake_home = _make_fake_home(Path(tmp))
             result = run_install(fake_home)
             self.assertEqual(result.returncode, 0, f"install.sh failed: {result.stderr}")
-            calls = (fake_home / PODMAN_LOG_NAME).read_text(encoding="utf-8")
-            self.assertIn(
-                "pull --policy=missing ghcr.io/fpittelo/coach:latest", calls
+            podman_log = fake_home / PODMAN_LOG_NAME
+            self.assertFalse(
+                podman_log.exists() and podman_log.read_text(encoding="utf-8").strip(),
+                "install.sh must not invoke podman (presence guard only; #635)",
             )
+            self.assertNotIn("Coach image pre-pulled", result.stdout)
 
 
 class TestGitIdentityGuard(unittest.TestCase):

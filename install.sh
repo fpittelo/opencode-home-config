@@ -131,37 +131,20 @@ if [ "$PLAYWRIGHT_MCP_ACTUAL_INTEGRITY" != "$PLAYWRIGHT_MCP_INTEGRITY" ]; then
 fi
 echo "✅  @playwright/mcp ${PLAYWRIGHT_MCP_VERSION} verified (registry tarball SHA512 matches pin)."
 
-# 5. Owned container runtime and pre-pull (MADR-0024 D1/D2/D4, C7, #416). This
-#    script owns and verifies the runtime that the Coach MCP servers and the
-#    harness/run.sh fallback are migrated onto (opencode.jsonc #417,
-#    harness/run.sh #418) — as of #416 both still spawn docker, so the guard and
-#    pre-pull below are the runtime's owner, not yet its only consumer.
-#    The fail-closed guard below comes FIRST — before the pre-pull — and names
-#    podman specifically, never "any container runtime": a generic presence
-#    check would let a stray docker satisfy it on another host while the
-#    migrated MCP config demands podman, and it would diverge from the pre-pull.
+# 5. Owned container runtime presence guard (MADR-0024 D1/D4, C7, #416).
+#    The harness/run.sh container fallback still requires rootless Podman
+#    (MADR-0024 D1/D4); #635 (MADR-0043 D4) retired the INTERVALS container
+#    server (official remote connector with OAuth) and its Coach image
+#    pre-pull. The fail-closed guard names podman specifically, never "any
+#    container runtime": a stray docker would not satisfy harness/run.sh.
 #    The runtime is verified, never provisioned: installing it needs root and
 #    the profile's bash posture denies sudo (MADR-0024 D4).
-#    The pre-pull stays idempotent — --policy=missing skips the registry
-#    round-trip when the image is already present locally, so session start
-#    never waits on a registry fetch (MADR-0002 decision point 3, #107). Coach
-#    stays containerized (#109): the github-mcp-server Docker image is no longer
-#    used (native binary above). The runtime token is the one the guard
-#    verified. MADR-0024 D2's `--pull=missing` is the run-time spelling of this
-#    policy (opencode.jsonc MCP commands, #417); `podman pull` spells the same
-#    policy `--policy=missing` (podman 5.7.0 rejects `--pull`).
-#    #500: INTERVALS is the single canonical COACH server (the #83/#107
-#    dev→qa→main toggle retired), so exactly one image is pre-pulled.
 CONTAINER_RUNTIME="podman"
 if ! command -v "$CONTAINER_RUNTIME" >/dev/null 2>&1; then
-    echo "❌  $CONTAINER_RUNTIME not found — required by install.sh to verify and pre-pull the Coach MCP image (MADR-0024)." >&2
+    echo "❌  $CONTAINER_RUNTIME not found — required by install.sh to verify the harness container runtime (MADR-0024 D4)." >&2
     echo "   Remediate (WSL2 side on VIDAR): sudo apt-get install -y podman" >&2
     exit 1
 fi
-COACH_MAIN_IMAGE="ghcr.io/fpittelo/coach:latest"
-echo "⏳  Pre-pulling pinned coach image..."
-"$CONTAINER_RUNTIME" pull --policy=missing "$COACH_MAIN_IMAGE"
-echo "✅  Coach image pre-pulled (coach:latest)."
 
 # 6. Retire the per-pane profile selection mechanism (MADR-0042): remove the
 #    shared profiles.sh wrapper snippet unconditionally. Standard launch reads
@@ -238,8 +221,6 @@ export OPENROUTER_HOME_API_KEY=""
 export EPFL_AI_API_KEY=""
 export GITHUB_PERSONAL_ACCESS_TOKEN=""
 export GITHUB_TOKEN_CODE_REVIEWER=""  # token for @devfpittelo machine account — @code-reviewer identity
-export INTERVALS_API_KEY=""
-export INTERVALS_ATHLETE_ID=""
 EOF
     chmod 600 "$SECRETS_FILE"
     echo "⚠️  Created $SECRETS_FILE. Please populate your secrets."
@@ -257,6 +238,21 @@ if [ -f "$SECRETS_FILE" ] && grep -qE '^export GITHUB_TOKEN_PROJECTS=' "$SECRETS
         && cat "$tmp_secrets" > "$SECRETS_FILE" && rm -f "$tmp_secrets"
     chmod 600 "$SECRETS_FILE"
     echo "🧹 Scrubbed the retired GITHUB_TOKEN_PROJECTS export from $SECRETS_FILE (MADR-0022, #400)."
+fi
+
+# 7d. Host-side scrub of the retired Intervals.icu API secrets (MADR-0043 D3,
+#     #635): the official MCP Connector uses OAuth with no API key; the
+#     INTERVALS_API_KEY / INTERVALS_ATHLETE_ID exports are retired from the
+#     template and scrubbed from existing hosts line-wise — idempotent, mode
+#     600, values never printed. They remain in the systemd unset+verify list
+#     below.
+if [ -f "$SECRETS_FILE" ] && grep -qE '^export (INTERVALS_API_KEY|INTERVALS_ATHLETE_ID)=' "$SECRETS_FILE"; then
+    tmp_secrets="$(mktemp)"
+    chmod 600 "$tmp_secrets"
+    grep -vE '^export (INTERVALS_API_KEY|INTERVALS_ATHLETE_ID)=' "$SECRETS_FILE" > "$tmp_secrets" \
+        && cat "$tmp_secrets" > "$SECRETS_FILE" && rm -f "$tmp_secrets"
+    chmod 600 "$SECRETS_FILE"
+    echo "🧹 Scrubbed the retired INTERVALS_API_KEY/INTERVALS_ATHLETE_ID exports from $SECRETS_FILE (MADR-0043, #635)."
 fi
 
 umask 022

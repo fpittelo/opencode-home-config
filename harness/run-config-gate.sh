@@ -88,9 +88,12 @@ python3 harness/docs-validation/check_mermaid.py --syntax . || fail "check_merma
 python3 harness/config-validation/check_agent_frontmatter.py . || fail "check_agent_frontmatter.py failed"
 # gate 9 namespace-exclusivity permission invariant (#150 AC1-AC3, #207 AC3 /
 # MADR-0009, #365/MADR-0008, #573/MADR-0035, #576/MADR-0036, #581/MADR-0037,
-# #592/MADR-0038): global default-deny baselines in opencode.jsonc, explicit
-# per-agent restatement in agents/, and the sole allow whitelists (INTERVALS_*,
-# BROWSER_*, OPENROUTER_*, GITHUB_CODE_REVIEWER_*, GITHUB_OAUTH_*);
+# #592/MADR-0038, #635/MADR-0043): global default-deny baselines in
+# opencode.jsonc, explicit per-agent restatement in agents/, and the sole allow
+# whitelists (INTERVALS_* official remote connector — explicit @coach allow-list
+# and ordered denies, root MCP resource denies, classification fixture and
+# retired-secret absence; BROWSER_*, OPENROUTER_*, GITHUB_CODE_REVIEWER_*,
+# GITHUB_OAUTH_*);
 # GITHUB_OAUTH_* is allowed to five agents with ordered tool denies bound to
 # the v2.4.2-measured inventory and the committed classification table (the
 # SSOT for every tool's per-agent allow/deny decision and the reviewer

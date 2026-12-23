@@ -43,8 +43,10 @@ permission:
   HOSTINGER_multi-execute-read: allow
   opencode_list_mcp_resources:
     HOSTINGER: deny
+    INTERVALS: deny
   opencode_read_mcp_resource:
     "HOSTINGER:*": deny
+    "INTERVALS:*": deny
   # #623 (MADR-0041, @cyber-security Phase B C2): hide the server-provided
   # HOSTINGER:* skills (namespace deny, fail-closed).
   skill:
