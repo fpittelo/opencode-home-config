@@ -88,6 +88,8 @@ The installer is **idempotent** — running it again will update the symlinks an
 
 Secrets mechanics (standard `.secrets.env` path, `export VAR=` format, interactive-shell sourcing, sourced service restart, widened-exposure residual): SSOT is [README — Standard launch and secrets](../README.md) and arc42 [Security & Privacy §1.1](architecture/arc42/03-cross-cutting-and-security.md) / [Configuration & Secrets §1.3](architecture/arc42/03-cross-cutting-and-security.md#13-configuration--secrets).
 
+**Format requirement:** entries in `~/.config/opencode/.secrets.env` must use the `export VAR=` form; a non-`export` assignment would not be exported to child processes under a plain rc `source` (fail-safe direction: the variable stays missing rather than leaking).
+
 **Required environment variables (HOME profile):**
 
 | Variable | Purpose | Where to get it |
@@ -455,7 +457,7 @@ OpenCode supports **project-level configuration overrides**: a project directory
 | ⚠️ **Don't edit the symlink directly** | The global config symlink is managed by `install.sh` only. Manually editing it can break the path. |
 | ⚠️ **Systemd user environment stays secret-free** | `install.sh` unsets and verifies the secret variables; never import them into systemd — use the sourced restart command (§4.3). |
 
-**Residual risks (MADR-0010 mapped by MADR-0042):** single SSOT in [README — Residual risks](../README.md) and [MADR-0042](adr/0042-return-to-standard-opencode-launch-and-retire-profile-separation.md). RR1 (same-UID `/proc/<pid>/environ`), RR2 (shared OAuth token store), RR4–RR7 remain active/carried forward; RR3 remains mitigated by the `{env:}`-only invariant; RR5 is widened to all interactive-shell children and recorded as the widened-exposure residual requiring `@cyber-security` sign-off; RR8 is re-scoped — `.secrets.env` is the standard secrets path again and the retired profile-scoped file is migrated/removed; RR9 is retired with the profile separation mechanism. `GITHUB_OAUTH` WORK-pane residual R4 is dormant on the HOME machine, not closed (PO acceptance D2, MADR-0036 stands; removal of the WORK secrets file is not a mitigation).
+**Residual risks (MADR-0010 mapped by MADR-0042):** single SSOT in [README — Residual risks](../README.md) and [MADR-0042](adr/0042-return-to-standard-opencode-launch-and-retire-profile-separation.md). RR1 (same-UID `/proc/<pid>/environ`), RR2 (shared OAuth token store), RR4–RR7 remain active/carried forward; RR3 remains mitigated by the `{env:}`-only invariant; RR5 is widened to all interactive-shell children and recorded as the widened-exposure residual, reviewed and signed off by `@cyber-security` on 2026-12-23 (APPROVE-WITH-CONDITIONS, issue #627 comment 7984721996; see MADR-0042); RR8 is re-scoped — `.secrets.env` is the standard secrets path again and the retired profile-scoped file is migrated/removed; RR9 is retired with the profile separation mechanism. `GITHUB_OAUTH` WORK-pane residual R4 is dormant on the HOME machine, not closed (PO acceptance D2, MADR-0036 stands; removal of the WORK secrets file is not a mitigation).
 
 ---
 

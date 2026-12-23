@@ -1,8 +1,8 @@
 # MADR-0042: Return to standard OpenCode launch and retire profile separation
 
-- **Status:** proposed
+- **Status:** accepted
 - **Date:** 2026-12-23
-- **Deciders:** @fpittelo (Product Owner), @architect, @developer, @cyber-security (MADR-0008 review pending)
+- **Deciders:** @fpittelo (Product Owner), @architect, @developer, @cyber-security (MADR-0008 review 2026-12-23 — verdict APPROVE-WITH-CONDITIONS, issue #627 comment 7984721996)
 - **Driven by:** issue #627 · Supersedes MADR-0010 (#244/#253) · Builds on #595/#596 (WORK profile removed from the HOME machine) and #597 (docs sync)
 
 ## Context
@@ -76,4 +76,9 @@ Chosen option: **Option 2 — standard `opencode` launch with `~/.config/opencod
 
 ## Security Review (MADR-0008)
 
-`@cyber-security` review of this MADR is **pending** — required before `Status:` moves from `proposed` to `accepted` and before merge (#627 AC7). The review must explicitly cover the widened-exposure residual (secrets in every interactive shell environment and inherited by children) and the MADR-0010 residual mapping above (RR1–RR9, including the retired RR9 and the re-scoped RR8) and must confirm that no accepted risk is silently withdrawn.
+Recorded `@cyber-security` review on 2026-12-23 (issue #627 comment 7984721996; reviewed state commit `a795a84`): verdict **APPROVE-WITH-CONDITIONS**. The review explicitly covers:
+
+- the **widened-exposure residual** — secrets present in every interactive shell environment and inherited by all children, no longer confined to a wrapper subshell; same-UID `/proc/<pid>/environ` exposure widened; rated `severity::medium`, accepted for the single-user HOME workstation threat model given the retained controls; and
+- the **MADR-0010 residual mapping** RR1–RR9 — RR1 carried forward and widened; RR2 carried forward unchanged (PO MC5 risk-acceptance stands); RR3 retained as the `{env:VAR}`-only invariant; RR4 active; RR5 widened (= the widened-exposure residual); RR6 active (systemd unset + verify); RR7 active; RR8 explicitly re-scoped (`.secrets.env` standard path with equivalent controls); RR9 explicitly retired with `profiles.sh`; **no accepted risk is silently withdrawn**; `GITHUB_OAUTH` WORK-pane R4 (MADR-0036 D2) remains dormant, not closed.
+
+Conditions and disposition: **C1** docs/arc42 keep the widened scope and reference this review, gates 1–25 green — met; **C2** migration-matrix and no-print coverage in `tests/test_standard_install.py`, Deep Validation on the squash-merge commit verified asynchronously per MADR-0028 — covered; **C3** normalize migrated lines to `export VAR=` or document the requirement — documented in the Admin guide §2.3 (`export VAR=` requirement); **C4** RR6 post-install systemd probe — `install.sh` unsets and verifies, tests cover it, read-only host probe reports 0 secret variables; **C5** MADR-0010 text untouched except its `Status:` line — verified. `Status:` moves to `accepted` after this recorded review.
