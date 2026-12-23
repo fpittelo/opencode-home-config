@@ -11,9 +11,11 @@ opencode-home-config/
 ├── .github/workflows/
 │   ├── ci.yml                  # Native per-PR quality gate + Gitleaks scan
 │   ├── deep-validation.yml     # Scheduled deep checks (render validation, full-history scan)
-│   └── harness-image-build.yml # On-demand runner image builds
+│   ├── dod-closeout.yml        # Report-only post-merge DoD closeout signal
+│   └── harness-image-build.yml # Runner + docs-validator image builds
 ├── .gitignore
 ├── install.sh                 # Idempotent Linux/WSL bootstrap
+├── install-github-mcp.sh      # Latest-release github-mcp-server installer + weekly timer
 ├── opencode.jsonc            # Global default profile for HOME
 ├── agents/                   # HOME SCRUM Team Agents (7)
 │   ├── architect.md
@@ -23,16 +25,21 @@ opencode-home-config/
 │   ├── developer.md
 │   ├── devops.md
 │   └── scrum-master.md
-├── docs/                     # arc42 architecture, MADRs (23), guides, and history/
+├── docs/                     # arc42 architecture, MADRs (index: docs/adr/README.md), guides, history/, vendor/
 │   ├── Admin-and-User-Guide.md
 │   ├── adr/
 │   ├── architecture/arc42/
-│   └── history/
+│   ├── history/
+│   └── vendor/               # Vendored OpenRouter skills manifest (hash table)
 ├── harness/                  # SSOT quality gate runner, config & docs validators
 │   ├── README.md
+│   ├── check_arch_coverage.sh  # Path-derived architecture-coverage gate (CI)
 │   ├── config-validation/
-│   ├── docker/               # Runner images (deep-validation / image-build workflows)
+│   ├── docker/               # Runner/docs-validator images (deep-validation / image-build workflows)
 │   ├── docs-validation/
+│   ├── doctor.sh             # Report-only operator posture check
+│   ├── dod_closeout_verify.py  # Verifier logic run by dod-closeout.yml
+│   ├── probes/               # Operator-run probes (never wired into CI)
 │   ├── run.sh
 │   └── run-config-gate.sh
 ├── skills/                   # Personal Skills (25)
@@ -69,7 +76,7 @@ opencode-home-config/
 
 ## Installation
 
-**Prerequisite — container runtime (WSL2 side):** install rootless Podman manually inside WSL2 (`sudo apt-get install -y podman`), give your user `/etc/subuid` + `/etc/subgid` ranges, and confirm it with `podman info` (`rootless: true`) — without the ranges rootless startup fails. `install.sh` verifies that `podman` is on `PATH` (fail-closed, **presence only** — it does not assert rootless mode or the subuid ranges) and never installs it (installation needs root; [MADR-0024](docs/adr/0024-adopt-podman-as-the-local-container-runtime-for-mcp-servers.md)). The `COACH_*` MCP servers run on it (`podman run -i --rm --pull=missing …`, MADR-0024 D1/D2 — #417); the `harness/run.sh` container fallback resolves the same runtime from a single `CONTAINER_RUNTIME` token (default `podman`, env-overridable — #418). CI-side runner images stay Docker-based (MADR-0024 D1).
+**Prerequisite — container runtime (WSL2 side):** install rootless Podman manually inside WSL2 (`sudo apt-get install -y podman`), give your user `/etc/subuid` + `/etc/subgid` ranges, and confirm it with `podman info` (`rootless: true`) — without the ranges rootless startup fails. `install.sh` verifies that `podman` is on `PATH` (fail-closed, **presence only** — it does not assert rootless mode or the subuid ranges) and never installs it (installation needs root; [MADR-0024](docs/adr/0024-adopt-podman-as-the-local-container-runtime-for-mcp-servers.md)). The `INTERVALS` MCP server runs on it (`podman run -i --rm --pull=missing …`, MADR-0024 D1/D2 — #417; single server on `ghcr.io/fpittelo/coach:latest`, #586); the `harness/run.sh` container fallback resolves the same runtime from a single `CONTAINER_RUNTIME` token (default `podman`, env-overridable — #418). CI-side runner images stay Docker-based (MADR-0024 D1).
 
 ```bash
 git clone git@github.com:fpittelo/opencode-home-config.git ~/projects/opencode-home-config

@@ -247,7 +247,7 @@ ruff check . && black --check . && isort --check-only .
 mypy --strict src/
 
 # 3. Unit Tests with Zero Warnings
-pytest -W error --cov=src/ tests/
+pytest -W error --cov=src/ --cov-fail-under=80 tests/
 ```
 
 ---
