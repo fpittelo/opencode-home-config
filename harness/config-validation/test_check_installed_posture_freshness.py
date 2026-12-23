@@ -49,7 +49,7 @@ def build_home(
     installed: str | None = REAL_SOURCE,
     as_symlink: bool = False,
     broken_symlink: bool = False,
-    profiles_sh: bool = False,
+    secrets_env: bool = False,
 ) -> Path:
     """Throwaway fake HOME with the installed-config layout install.sh wires."""
     home = Path(tempfile.mkdtemp())
@@ -61,8 +61,10 @@ def build_home(
         (dest / "opencode.jsonc").symlink_to(REPO_ROOT / "opencode.jsonc")
     elif installed is not None:
         (dest / "opencode.jsonc").write_text(installed, encoding="utf-8")
-    if profiles_sh:
-        (dest / "profiles.sh").write_text("# oc-home()\n", encoding="utf-8")
+    if secrets_env:
+        (dest / ".secrets.env").write_text(
+            'export OPENROUTER_HOME_API_KEY="fake-sentinel"\n', encoding="utf-8"
+        )
     return home
 
 
@@ -271,13 +273,13 @@ class UnreadableInstalledPosture(FixtureTestCase):
         )
 
     def test_missing_file_with_install_artifacts_fails(self) -> None:
-        """profiles.sh present but config gone = tampered/uninstalled posture."""
+        """.secrets.env present but config gone = tampered/uninstalled posture."""
         self.assert_finding(
             checker.check_repo(
-                REPO_ROOT, build_home(installed=None, profiles_sh=True)
+                REPO_ROOT, build_home(installed=None, secrets_env=True)
             ),
             "installed",
-            "profiles.sh",
+            ".secrets.env",
         )
 
 
@@ -286,11 +288,11 @@ class NoInstallDetected(FixtureTestCase):
 
     def test_missing_file_without_artifacts_skips(self) -> None:
         findings = checker.check_repo(
-            REPO_ROOT, build_home(installed=None, profiles_sh=False)
+            REPO_ROOT, build_home(installed=None, secrets_env=False)
         )
         self.assertEqual(findings, [])
         self.assertTrue(checker.skip_reason(
-            REPO_ROOT, build_home(installed=None, profiles_sh=False)
+            REPO_ROOT, build_home(installed=None, secrets_env=False)
         ))
 
     def test_real_repo_control(self) -> None:

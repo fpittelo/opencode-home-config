@@ -31,9 +31,10 @@ Scope decisions (fail-closed where it matters):
   (exit 0): a bare host (CI runner) has no HOME-profile install, and the
   check's subject does not exist there. The skip is stated in the output so
   silence never masquerades as a verified-fresh posture.
-- **Installed file missing BUT ``profiles.sh`` present** → FAIL: install
+- **Installed file missing BUT ``.secrets.env`` present** → FAIL: install
   artifacts exist while the config is gone — a tampered/uninstalled posture,
-  not an uninstalled host.
+  not an uninstalled host. The secrets file is checked by existence only —
+  its contents are never read.
 - **Unreadable / broken-symlink / unparsable installed file** → FAIL: an
   unverifiable posture is not a fresh posture.
 - **Extra deny entries in the installed file** → allowed: a stricter posture
@@ -59,7 +60,7 @@ from check_bash_permission_tiers import (
 from jsonc_utils import strip_jsonc
 
 INSTALLED_REL = Path(".config/opencode/opencode.jsonc")
-PROFILES_REL = Path(".config/opencode/profiles.sh")
+SECRETS_REL = Path(".config/opencode/.secrets.env")
 
 
 def bash_rules(text: str) -> list[tuple[str, str]]:
@@ -82,11 +83,11 @@ def skip_reason(root: Path, home: Path) -> str | None:
     installed = home / INSTALLED_REL
     if installed.exists() or installed.is_symlink():
         return None
-    if (home / PROFILES_REL).exists():
+    if (home / SECRETS_REL).exists():
         return None
     return (
         f"no HOME-profile install detected under {home / '.config/opencode'} "
-        "(no opencode.jsonc, no profiles.sh) — nothing to verify; run "
+        "(no opencode.jsonc, no .secrets.env) — nothing to verify; run "
         "install.sh to provision the posture"
     )
 
@@ -111,7 +112,7 @@ def check_repo(root: Path, home: Path) -> list[str]:
         else:
             findings.append(
                 f"installed config {installed} MISSING while install "
-                "artifacts (profiles.sh) are present — tampered or "
+                "artifacts (.secrets.env) are present — tampered or "
                 "half-uninstalled posture; sessions boot with no structural "
                 "denies (#449 AC2a, fail-closed). Re-run install.sh to "
                 "re-provision"

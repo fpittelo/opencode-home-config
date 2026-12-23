@@ -316,7 +316,7 @@ class TestFileExclusion(FixtureTestCase):
         self.assertIn("#461", proc.stdout)
 
     def test_tests_dir_test_only_passes(self) -> None:
-        proc = gate(("tests/test_per_pane_profile_selection.py", "x\n"))
+        proc = gate(("tests/test_standard_install.py", "x\n"))
         self.assert_pass(proc)
 
     def test_docs_validation_test_only_passes(self) -> None:

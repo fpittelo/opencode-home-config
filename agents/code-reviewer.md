@@ -21,7 +21,7 @@ permission:
     # 358: trailing secret-file denies — agent rules append AFTER the root
     # deny tail (last-match-wins), so without these the `cat *`/`grep *`
     # allows re-enabled credential-file reads (e.g. `cat
-    # /home/frede/.config/opencode/.secrets-home.env`). Zero capability
+    # /home/frede/.config/opencode/.secrets.env`). Zero capability
     # cost: the reviewer never reads credential files.
     "*.env*": deny
     "*.pem*": deny

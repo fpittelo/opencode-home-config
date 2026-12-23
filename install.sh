@@ -163,65 +163,54 @@ echo "⏳  Pre-pulling pinned coach image..."
 "$CONTAINER_RUNTIME" pull --policy=missing "$COACH_MAIN_IMAGE"
 echo "✅  Coach image pre-pulled (coach:latest)."
 
-# 6. Per-pane profile selection snippet (issue #244, MC1/F1).
-#    Sourced from .bashrc/.profile. Defines shell functions only: nothing
-#    here exports secrets into the pane shell — the wrapper sources the
-#    profile-scoped secrets file inside a subshell (set -a / set +a around
-#    the source so {env:} interpolation and MCP servers see the values) and
-#    ends in exec opencode "$@" so no subshell lingers and no secret
-#    persists in the pane environment.
-#    CONVERGENCE INVARIANT (MC3/F9): the WORK profile installer (#177) may
-#    already have provisioned profiles.sh with oc-work(). oc-home() is
-#    appended only when absent — existing content (oc-work) is never
-#    clobbered. Re-runs are idempotent (no duplicate oc-home).
-PROFILES_SH="$DEST/profiles.sh"
-if ! grep -q "^oc-home()" "$PROFILES_SH" 2>/dev/null; then
-    cat >> "$PROFILES_SH" << 'EOF'
+# 6. Retire the per-pane profile selection mechanism (MADR-0042): remove the
+#    shared profiles.sh wrapper snippet unconditionally. Standard launch reads
+#    the symlinks provisioned in step 1; no wrapper or config override exists.
+rm -f "$DEST/profiles.sh"
 
-# profiles.sh — per-pane profile selection for the HOME profile (issue #244).
-# Shell functions only; secrets are never exported into the pane shell.
-oc-home() {
-    (
-        set -a
-        if [ -f "$HOME/.config/opencode/.secrets-home.env" ]; then
-            # shellcheck disable=SC1090
-            source "$HOME/.config/opencode/.secrets-home.env"
-        fi
-        set +a
-        OPENCODE_CONFIG="$HOME/projects/opencode-home-config/opencode.jsonc" \
-        OPENCODE_CONFIG_DIR="$HOME/projects/opencode-home-config" \
-            exec opencode "$@"
-    )
-}
-EOF
-    echo "✅  Added oc-home() to $PROFILES_SH (per-pane HOME profile, issue #244)."
-fi
-
-# 7. Profile-scoped secrets (issue #244, MC2/MC9). The shared .secrets.env is
-#    RETIRED: HOME secrets live in .secrets-home.env (mode 600), sourced only
-#    by the oc-home wrapper. The shared file is no longer created, sourced,
-#    or imported into the systemd user environment.
-SECRETS_FILE="$DEST/.secrets-home.env"
-OLD_SECRETS_FILE="$DEST/.secrets.env"
+# 7. Standard secrets file (MADR-0042): HOME secrets live in .secrets.env
+#    (mode 600), sourced from the interactive shell rc files in step 8.
+#    The retired profile-scoped .secrets-home.env is migrated per the
+#    migration matrix below and removed only after a successful migration.
+#    Secret values are never printed.
+SECRETS_FILE="$DEST/.secrets.env"
+OLD_SECRETS_FILE="$DEST/.secrets-home.env"
 
 umask 077
 
-# 7a. Migrate a populated shared .secrets.env into the home-scoped file,
-#     then remove it. Populated = at least one assignment with a non-empty
-#     value. Mode 600 is preserved via install -m 600; secret values are
-#     never printed.
-migrate_shared_secrets() {
+# 7a. Migration helpers. Populated = at least one assignment with a non-empty
+#     value. `install`/`rm` only (no mv). An existing target is rewritten
+#     atomically through temp files where needed; mode 600 is enforced.
+secrets_populated() {
+    grep -Eq '^[[:space:]]*(export[[:space:]]+)?[A-Za-z_][A-Za-z0-9_]*=("[^"]|[^[:space:]#"])' "$1"
+}
+
+ensure_trailing_newline() {
+    local file="$1" tmp
+    [ -s "$file" ] || return 0
+    tmp="$(mktemp)"
+    awk '{ print }' "$file" > "$tmp" && cat "$tmp" > "$file"
+    rm -f "$tmp"
+}
+
+migrate_profile_secrets() {
     local old="$OLD_SECRETS_FILE" new="$SECRETS_FILE"
     [ -f "$old" ] || return 0
-    if ! grep -Eq '^[[:space:]]*(export[[:space:]]+)?[A-Za-z_][A-Za-z0-9_]*=("[^"]|[^[:space:]#"])' "$old"; then
+    if ! secrets_populated "$old"; then
+        if [ ! -f "$new" ]; then
+            install -m 600 "$old" "$new"
+            ensure_trailing_newline "$new"
+        fi
         rm -f "$old"
-        echo "🧹 Removed the unpopulated shared secrets template $old (retired, issue #244)."
+        echo "🧹 Removed the unpopulated profile-scoped template $old (profile separation retired, MADR-0042)."
         return 0
     fi
-    if [ ! -f "$new" ]; then
+    if [ ! -f "$new" ] || ! secrets_populated "$new"; then
         install -m 600 "$old" "$new"
     else
-        # Name-anchored append: never overwrite populated values in the home file.
+        # Both populated: keep the target values; name-anchored append of
+        # missing variable names from the old file (ensure trailing newline).
+        ensure_trailing_newline "$new"
         while IFS= read -r line; do
             case "$line" in '' | '#'*) continue ;; esac
             var="$(printf '%s\n' "$line" | sed -E 's/^[[:space:]]*(export[[:space:]]+)?([A-Za-z_][A-Za-z0-9_]*)=.*/\2/')"
@@ -231,15 +220,15 @@ migrate_shared_secrets() {
         done < "$old"
         chmod 600 "$new"
     fi
-    : > "$old"
+    ensure_trailing_newline "$new"
     rm -f "$old"
-    echo "🔁 Migrated populated secrets into $new (mode 600); shared file removed (issue #244)."
+    echo "🔁 Migrated profile-scoped secrets into $new (mode 600); profile separation retired (MADR-0042)."
 }
-migrate_shared_secrets
+migrate_profile_secrets
 
-# 7b. Fresh home secrets template (created only if the migration above did
-#     not already produce one). Note: a pre-existing .secrets-home.env is
-#     never overwritten — populate the variable by hand on established hosts.
+# 7b. Fresh standard secrets template (created only if the migration above did
+#     not already produce one). Note: a pre-existing .secrets.env is never
+#     overwritten — populate the variables by hand on established hosts.
 #     MADR-0022 (#400): the GITHUB_TOKEN_PROJECTS secret retired with the
 #     GITHUB_PROJECTS MCP server (Projects v2 roadmap view removed; the
 #     `project`-scope PAT must be revoked at the GitHub account — PO action).
@@ -258,9 +247,9 @@ fi
 
 # 7c. Host-side scrub of the retired GITHUB_TOKEN_PROJECTS secret (MADR-0022,
 #     #400, C3): the template edit above only helps fresh hosts, so an
-#     existing .secrets-home.env is cleaned line-wise — idempotent, and the
-#     stale `project`-scope PAT would otherwise stay `set -a`-exported into
-#     every pane and readable via /proc/<pid>/environ.
+#     existing .secrets.env is cleaned line-wise — idempotent, and the stale
+#     `project`-scope PAT would otherwise stay sourced into every interactive
+#     shell and readable via /proc/<pid>/environ.
 if [ -f "$SECRETS_FILE" ] && grep -qE '^export GITHUB_TOKEN_PROJECTS=' "$SECRETS_FILE"; then
     tmp_secrets="$(mktemp)"
     chmod 600 "$tmp_secrets"
@@ -272,12 +261,28 @@ fi
 
 umask 022
 
-# 8. Shell integration — retire the shared-secrets sourcing from BOTH rc
-#    files (MC2/F2), remove the legacy /AI_OS_ROOT switcher dead code
-#    (AC4/MC6), then source the per-pane profiles snippet instead.
+# 8. Shell integration (MADR-0042) — remove retired source lines (profile
+#    wrapper and legacy secrets files) from BOTH rc files, anchored to source
+#    lines so unrelated user lines are preserved, then source .secrets.env.
+#    Re-runs converge to exactly one canonical line per file (login
+#    double-source is harmless); the cleanup runs before appending.
+append_line() { # append_line FILE LINE
+    local file="$1" line="$2" tmp
+    tmp="$(mktemp)"
+    {
+        [ -f "$file" ] && awk '{ print }' "$file"
+        printf '%s\n' "$line"
+    } > "$tmp"
+    cat "$tmp" > "$file"
+    rm -f "$tmp"
+}
+CANONICAL_SOURCE_LINE="[ -f $DEST/.secrets.env ] && source $DEST/.secrets.env"
 for rc in "$HOME/.bashrc" "$HOME/.profile"; do
-    if [ -f "$rc" ] && grep -qF ".secrets.env" "$rc" 2>/dev/null; then
-        sed -i '/\.secrets\.env/d' "$rc"
+    if [ -f "$rc" ]; then
+        sed -i -E '/^[[:space:]]*(\[ -f [^]]+ \] &&[[:space:]]+)?source[[:space:]]+[^[:space:]]*(profiles\.sh|\.secrets(-home)?\.env)[[:space:]]*$/d' "$rc"
+    fi
+    if ! grep -qF "$CANONICAL_SOURCE_LINE" "$rc" 2>/dev/null; then
+        append_line "$rc" "$CANONICAL_SOURCE_LINE"
     fi
 done
 
@@ -303,12 +308,6 @@ if [ -f "$HOME/.bashrc" ] && grep -qE "opencode-switch-context|opencode-status|/
     grep -vE "opencode-switch-context|opencode-status|/AI_OS_ROOT" "$HOME/.bashrc" > "$tmp_rc" \
         && cat "$tmp_rc" > "$HOME/.bashrc" && rm -f "$tmp_rc"
 fi
-
-for rc in "$HOME/.bashrc" "$HOME/.profile"; do
-    if ! grep -qF "source $PROFILES_SH" "$rc" 2>/dev/null; then
-        echo "[ -f $PROFILES_SH ] && source $PROFILES_SH" >> "$rc"
-    fi
-done
 
 # 9. Systemd user session — the GUI-launcher secret-var import is RETIRED
 #    (issue #244, MC2): importing secret variables into the systemd user
@@ -362,9 +361,9 @@ if command -v systemctl >/dev/null 2>&1 && systemctl --user is-system-running >/
     systemctl --user enable --now opencode-github-mcp-installer.timer || echo "⚠️  Could not enable the weekly github-mcp-server installer timer." >&2
 fi
 
-# 10. Fail-closed permission assertion (issue #244, MC9): no secrets file
-#     may ever be group/world-readable.
-LEAKED_FILES="$(find "$DEST" -maxdepth 1 -name '.secrets-*.env' -perm /044 -print 2>/dev/null)"
+# 10. Fail-closed permission assertion (MADR-0042): no secrets env file may
+#     ever be group/world-readable.
+LEAKED_FILES="$(find "$DEST" -maxdepth 1 -name '.secrets*.env' -perm /044 -print 2>/dev/null)"
 if [ -n "$LEAKED_FILES" ]; then
     echo "❌ FATAL: secrets files must never be group/world-readable:" >&2
     echo "$LEAKED_FILES" >&2
@@ -372,8 +371,8 @@ if [ -n "$LEAKED_FILES" ]; then
 fi
 
 # 11. Idempotent config-dir hardening (issue #244, MC9): the OpenCode config
-#     directory holds the profile-scoped secrets files — owner-only access.
+#     directory holds the standard secrets file — owner-only access.
 chmod 700 "$DEST"
 
-echo "✅ VIDAR Home OpenCode configured successfully (per-pane profile selection, issue #244)."
-echo "   Launch OpenCode with the HOME profile via: oc-home (coexists with oc-work)."
+echo "✅ VIDAR Home OpenCode configured successfully (standard launch, MADR-0042)."
+echo "   Launch OpenCode with: opencode (secrets sourced from $DEST/.secrets.env in interactive shells)."

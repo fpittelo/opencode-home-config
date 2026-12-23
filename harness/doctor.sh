@@ -15,7 +15,8 @@
 # written. The identity check reuses the gate-16 probe
 # (harness/probes/verify-github-identities.py), whose output is
 # token-material-free by construction (login/id only). The doctor itself
-# never sources the secrets file — run it under the oc-home wrapper so the
+# never sources the secrets file — run it from an interactive shell with
+# ~/.config/opencode/.secrets.env sourced (or source it first) so the
 # ambient environment carries the tokens the probe needs.
 #
 # Reuse, not duplication (AC1): posture integrity delegates verbatim to the
@@ -24,7 +25,7 @@
 # of either.
 #
 # Env overrides (testability seams; defaults are the host paths):
-#   DOCTOR_SECRETS_FILE      secrets file to stat (default: ~/.config/opencode/.secrets-home.env)
+#   DOCTOR_SECRETS_FILE      secrets file to stat (default: ~/.config/opencode/.secrets.env)
 #   DOCTOR_PROBE             identity probe path   (default: <repo>/harness/probes/verify-github-identities.py)
 #   DOCTOR_POSTURE_CHECKER   gate-20 checker path   (default: <repo>/harness/config-validation/check_installed_posture_freshness.py)
 #
@@ -34,7 +35,7 @@
 set -euo pipefail
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-SECRETS_FILE="${DOCTOR_SECRETS_FILE:-${HOME:?}/.config/opencode/.secrets-home.env}"
+SECRETS_FILE="${DOCTOR_SECRETS_FILE:-${HOME:?}/.config/opencode/.secrets.env}"
 PROBE="${DOCTOR_PROBE:-${REPO_ROOT}/harness/probes/verify-github-identities.py}"
 POSTURE_CHECKER="${DOCTOR_POSTURE_CHECKER:-${REPO_ROOT}/harness/config-validation/check_installed_posture_freshness.py}"
 
@@ -54,7 +55,7 @@ fail() { # fail CHECK DETAIL — a finding
 check_token_freshness() {
   if [ ! -e "${SECRETS_FILE}" ]; then
     fail "token-freshness" \
-      "secrets file not found at ${SECRETS_FILE} — populate it and restart the service daemon with secrets sourced (oc-home wrapper pattern, #423)"
+      "secrets file not found at ${SECRETS_FILE} — populate it and restart the service daemon with secrets sourced (standard launch, MADR-0042, #423)"
     return 0
   fi
   local mtime age_days

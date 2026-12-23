@@ -61,8 +61,8 @@ opencode-home-config/
 │   ├── opentofu-iac/
 │   ├── release-automation/
 │   └── test-driven-development/
-└── tests/                    # Regression test suites (per-pane profile selection)
-    └── test_per_pane_profile_selection.py
+└── tests/                    # Regression test suites (standard launch & secrets)
+    └── test_standard_install.py
 ```
 
 **Vendored skills:** the nine `openrouter-*` skills are byte-identical, instruction-only copies of [`OpenRouterTeam/skills`](https://github.com/OpenRouterTeam/skills) pinned at commit `a110aad6072364da5e8017efc7a7873262164b11` (2026-12-08) — provenance, per-file SHA-256 and the bump procedure live in [docs/vendor/openrouter-skills.md](docs/vendor/openrouter-skills.md).
@@ -77,113 +77,54 @@ cd ~/projects/opencode-home-config
 chmod +x install.sh && ./install.sh
 ```
 
-Then populate `~/.config/opencode/.secrets-home.env` with your API keys (file is created with `chmod 600`).
+Then populate `~/.config/opencode/.secrets.env` with your API keys (`export VAR=` entries; the file is created with `chmod 600`). It is sourced by `~/.bashrc` and `~/.profile`; launch the standard `opencode` command from an interactive shell.
 
-## 🧩 Per-pane profile selection (oc-home / oc-work)
+## 🚀 Standard launch and secrets (MADR-0042)
 
-**Current machine state (Product Owner confirmation, 2026-12-18, #595 and #596):**
-only the HOME profile is installed on the HOME machine. The WORK profile was
-removed there, including its files and its secrets file, and the WORK
-configuration is not in use on any machine. `oc-work` and the WORK secrets file
-below describe the mechanism of a second profile, not the current state of this
-machine.
+The HOME/WORK profile separation mechanism is **retired** ([MADR-0042](docs/adr/0042-return-to-standard-opencode-launch-and-retire-profile-separation.md)); the WORK profile was removed from the HOME machine (Product Owner confirmation, 2026-12-18, #595 and #596).
 
-OpenCode loads its config once at startup and never hot-reloads. Instead of a global
-symlink flip — where the *last install wins* and any instance started after the flip
-silently picks up the other profile — the installer provisions
-`~/.config/opencode/profiles.sh` with per-pane wrappers:
+**Standard launch:** `install.sh` symlinks `opencode.jsonc`, `agents/`, and `skills/` into `~/.config/opencode/`, and standard `opencode` reads those symlinks at startup. No wrapper command and no environment configuration override exist.
+
+**Secrets:** `~/.config/opencode/.secrets.env` (mode 600, inside the mode-700 config directory) holds `export VAR=` entries. `install.sh` wires one canonical `[ -f <abs $DEST>/.secrets.env ] && source <abs $DEST>/.secrets.env` line into both `~/.bashrc` and `~/.profile` (idempotent; unrelated lines preserved) and migrates an older profile-scoped secrets file into it per the merge matrix (values are never printed; the old file is removed only after a successful migration). If neither file exists, the six-variable template is created. `GITHUB_TOKEN_PROJECTS` is scrubbed; the systemd user-environment secret import stays retired (unset + verify); the legacy `/AI_OS_ROOT` switcher is removed; `install.sh` fails closed on any group/world-readable `.secrets*.env` file.
+
+**Launching:** run standard `opencode` from an interactive shell (or source the file first) — non-interactive shells do not inherit the secrets. To restart the background service with secrets loaded:
 
 ```bash
-oc-home   # runs opencode with the HOME profile (this repo) for that pane only
-oc-work   # second-profile mechanism: runs opencode with a WORK profile (opencode-work-config) for that pane only
+( set -a; . ~/.config/opencode/.secrets.env; set +a; opencode service restart )
 ```
 
-**How it works:** each wrapper sources its profile-scoped secrets file
-(`~/.config/opencode/.secrets-home.env` for HOME; the second-profile mechanism
-defines `.secrets-work.env` for WORK — mode 600) inside a
-subshell with `set -a` / `set +a`, prefix-assigns `OPENCODE_CONFIG` and
-`OPENCODE_CONFIG_DIR` to the profile repo, and ends in `exec opencode "$@"`.
-`.secrets-home.env` is the only profile-scoped secrets file present on the HOME
-machine. Secrets never persist in the pane shell and are never printed. `install.sh` sources
-the snippet from `.bashrc` and `.profile`, and no longer manages a shared
-`.secrets.env`: a populated shared file is migrated into `.secrets-home.env`
-(mode 600) and removed; the systemd user-environment secret import is retired
-(previous imports are unset and verified absent).
+**Config invariant:** every MCP environment value is `{env:VAR}`-only or empty (CI-enforced via gitleaks + config gate); `opencode.jsonc` literal read/edit denies cover `.secrets*.env` and the broad `.config/**/*.env` deny remains unchanged.
 
-**Config-merge caveat:** the global symlink config (`opencode.jsonc`/`agents`/`skills`
-pointing to this repo) remains the **base layer** for bare `opencode`; env-var configs
-are **merged** over it, so non-conflicting keys (agents, skills, MCP entries) from the
-global layer stay visible in every pane. Secrets cannot leak through the config layer:
-every MCP environment value is `{env:VAR}`-only or empty — CI-enforced (gitleaks +
-config gate).
+**Herdr (VIDAR):** Herdr hosts standard `opencode` panes; `herdr agent list` recognizes each OpenCode instance independently. Invariant: pane **screen history stays OFF** — pane output may contain secrets/personal data; never enable capture, never scrape pane content.
 
-**⚠️ Bare `opencode` is unsupported for secret-bearing work:** it loads only the
-global symlink layer with no profile-scoped secrets. Always launch the HOME profile
-via `oc-home` (a second profile, if installed, via its own wrapper, e.g. `oc-work`).
+**Residual risks (MADR-0010 mapped by MADR-0042):**
 
-**Trap — if a second profile is installed, never run its install.sh while instances are running:**
-either installer flips the global symlinks; any opencode instance started afterwards
-silently picks up the flipped profile (non-deterministic mixed state). Close running
-instances first, run the installer, then restart your panes.
-
-**Herdr (VIDAR):** the per-pane wrappers allow a HOME and a WORK context to run
-simultaneously — one tab/pane per context, launching `oc-home` in one pane and
-`oc-work` in the other; `herdr agent list` recognizes each OpenCode instance
-independently. With the WORK profile removed, only `oc-home` is installed today;
-the simultaneous HOME/WORK arrangement describes the second-profile mechanism.
-Invariant: pane **screen history
-stays OFF** — pane output may contain secrets/personal data; never enable capture,
-never scrape pane content.
-
-**Residual risks (STRIDE review #253 / MADR-0010, accepted):**
-
-1. Same-UID `/proc/<pid>/environ` exposure of a running pane's environment (RR1).
-2. Shared `~/.local/share/opencode/` (`auth.json`, `mcp-auth.json`, session DB, logs,
-   tool output) — **explicit PO risk-acceptance (@fpittelo, 2026-10-10)**: provider
-   OAuth logins are global; switching profiles does not switch identities.
-3. Config-merge key leakage across profiles via the global base layer (RR3) —
-   mitigated by the `{env:}`-only invariant (CI-enforced) and documented above.
-4. Herdr screen history must stay OFF — re-verify after Herdr or opencode upgrades.
-5. Pane children inherit that pane's profile secrets — never run untrusted code from
-   a profile pane.
-6. The systemd user environment must be secret-free post-migration — `install.sh`
-   unsets and verifies; re-check after upgrades.
-7. Secrets files live outside any repo — host backups and dotfile copies are
-   secret-bearing; keep them out of any synced store.
-8. The legacy shared `.secrets.env` is emptied/removed after migration — do not
-   recreate it; the wrappers no longer read it.
-9. If a second profile is installed, its installer (WORK installer, work repo #177)
-   still rewrites `profiles.sh` wholesale and removes `oc-home()`; re-run HOME
-   `install.sh` to restore it (mirrored fix tracked in the work repo).
+1. Same-UID `/proc/<pid>/environ` exposure — carried forward and widened to every interactive shell environment (RR1).
+2. Shared `~/.local/share/opencode/` (`auth.json`, `mcp-auth.json`, session DB, logs, tool output) — carried forward; **explicit PO risk-acceptance (@fpittelo, 2026-10-10)**: provider OAuth logins are global and no data-dir split is performed (RR2).
+3. Config-merge key leakage — mitigated by the `{env:}`-only invariant (CI-enforced); the cross-profile merge concern no longer applies (RR3).
+4. Herdr screen history must stay OFF — re-verify after Herdr or opencode upgrades (RR4).
+5. **Widened-exposure residual:** secrets live in every interactive shell environment and are inherited by all its children — never run untrusted code from a shell carrying `.secrets.env`; recorded in MADR-0042 with explicit `@cyber-security` sign-off (RR5).
+6. The systemd user environment must stay secret-free — `install.sh` unsets and verifies; re-check after upgrades (RR6).
+7. Secrets files live outside any repo — host backups and dotfile copies are secret-bearing; keep them out of any synced store (RR7).
+8. `.secrets.env` is the standard secrets path again (mode 600 under mode 700) — the retired profile-scoped file is migrated and removed; RR8 is re-scoped without withdrawing any accepted risk.
+9. RR9 (shared profile-wrapper convergence) is retired with the profile separation mechanism.
 
 ## Recommended Directory Structure on VIDAR
 
 ```
 ~/projects/
-├── opencode-home-config/          ← this repo (HOME config, global default)
-├── opencode-work-config/           ← second-profile mechanism: EPFL work config (GitLab, via VPN)
-├── HOME/                           ← personal projects (HOME profile)
-│   └── my-personal-project/
-└── WORK/                           ← second-profile mechanism: EPFL work projects (WORK profile)
-    └── my-epfl-service/
+├── opencode-home-config/          ← this repo (HOME config, standard launch)
+└── HOME/                           ← personal projects
+    └── my-personal-project/
 ```
 
-The `opencode-work-config/` and `WORK/` entries describe the layout of a second
-profile; they are not present on the HOME machine today (WORK profile removed,
-Product Owner confirmation, 2026-12-18, #595 and #596). The
-[Migration Plan v3.1 (historical)](docs/history/opencode-config-migration-plan-v3.1.md), Section 5
-records how the WORK profile was historically activated inside `~/projects/WORK/`
-projects — historical record, not current guidance.
+The former WORK profile was removed from the HOME machine (Product Owner confirmation, 2026-12-18, #595 and #596), and the profile separation mechanism is retired (MADR-0042). The [Migration Plan v3.1 (historical)](docs/history/opencode-config-migration-plan-v3.1.md) remains a historical record, not current guidance.
 
 ## Security
 
 - **Zero hardcoded secrets:** All credentials use `{env:VAR}` interpolation.
-- **Profile-scoped secrets:** `~/.config/opencode/.secrets-home.env` is the only
-  profile-scoped secrets file present (the second-profile mechanism defines
-  `.secrets-work.env` for WORK), mode 600, sourced only inside the per-pane wrapper
-  subshell (never committed, covered by `.gitignore`).
-- **Directory hardening:** `~/.config/opencode` is mode 700; `install.sh` fails
-  closed if any secrets file is group/world-readable.
+- **Standard secrets file:** `~/.config/opencode/.secrets.env` (mode 600, inside the mode-700 config dir), `export VAR=` entries, sourced from `~/.bashrc` and `~/.profile`, never committed (covered by `.gitignore`); `install.sh` fails closed if any `.secrets*.env` file is group/world-readable.
+- **Widened-exposure residual:** secrets are present in every interactive shell environment and inherited by its children — recorded in [MADR-0042](docs/adr/0042-return-to-standard-opencode-launch-and-retire-profile-separation.md) with explicit `@cyber-security` sign-off; the systemd user environment stays secret-free (unset + verify).
 - **Gitleaks scanning:** CI pipeline scans every push and PR.
 
 ## Governance
