@@ -86,6 +86,31 @@ chmod +x install.sh && ./install.sh
 
 Then populate `~/.config/opencode/.secrets.env` with your API keys (`export VAR=` entries; the file is created with `chmod 600`). It is sourced by `~/.bashrc` and `~/.profile`; launch the standard `opencode` command from an interactive shell.
 
+## Deploy & freshen
+
+**Deploy (Linux/WSL, unchanged):** clone the repository into your Linux/WSL home and run the idempotent installer:
+
+```bash
+git clone git@github.com:fpittelo/opencode-home-config.git ~/projects/opencode-home-config
+cd ~/projects/opencode-home-config
+chmod +x install.sh && ./install.sh
+```
+
+**Freshen (Linux/WSL):** pull the latest `main` (fast-forward only, fail-closed prechecks) and re-run the idempotent installer in one command:
+
+```bash
+cd ~/projects/opencode-home-config && ./freshen.sh
+```
+
+**Windows via WSL2:** native Windows and Git Bash are **unsupported** — use WSL2. The clone must live inside the WSL filesystem (for example `~/projects/opencode-home-config`), never under `/mnt/c`. From PowerShell:
+
+```powershell
+wsl -- bash -lc 'git clone git@github.com:fpittelo/opencode-home-config.git ~/projects/opencode-home-config && chmod +x ~/projects/opencode-home-config/install.sh && ~/projects/opencode-home-config/install.sh'
+wsl -- bash -lc 'cd ~/projects/opencode-home-config && ./freshen.sh'
+```
+
+`freshen.sh` refuses a dirty tree, a non-`main` branch, a detached HEAD, or an in-progress merge/rebase/cherry-pick, never resets/rebases/stashes, delegates secrets handling to `install.sh`, and takes no options.
+
 ## 🚀 Standard launch and secrets (MADR-0042)
 
 The HOME/WORK profile separation mechanism is **retired** ([MADR-0042](docs/adr/0042-return-to-standard-opencode-launch-and-retire-profile-separation.md)); the WORK profile was removed from the HOME machine (Product Owner confirmation, 2026-12-18, #595 and #596).
