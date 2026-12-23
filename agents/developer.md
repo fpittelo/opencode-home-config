@@ -49,8 +49,10 @@ permission:
   HOSTINGER_*: deny
   opencode_list_mcp_resources:
     HOSTINGER: deny
+    INTERVALS: deny
   opencode_read_mcp_resource:
     "HOSTINGER:*": deny
+    "INTERVALS:*": deny
   skill:
     "HOSTINGER:*": deny
 ---

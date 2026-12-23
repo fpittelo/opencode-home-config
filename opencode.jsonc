@@ -170,11 +170,12 @@
       },
       "enabled": true
     },
-    // #635 (Sprint 69): official Intervals.icu MCP Connector — hosted remote
-    // Streamable HTTP with OAuth sign-in; no API key or token. Pinned decision
-    // 1: legacy top-level mcp.INTERVALS matching the OPENROUTER remote
-    // precedent (type remote, exact URL, enabled true; no command, environment,
-    // oauth or headers block). AC1 early-gate config only.
+    // #635 (MADR-0043): official Intervals.icu MCP Connector — hosted remote
+    // Streamable HTTP with CIMD OAuth sign-in; no API key or token. Legacy
+    // top-level mcp.INTERVALS matching the OPENROUTER remote precedent:
+    // type remote, exact URL, enabled true; no command, environment, oauth or
+    // headers block. Server name stays INTERVALS so tool IDs resolve under the
+    // INTERVALS_ namespace (@coach-only explicit allow-list; gate 9 pins).
     "INTERVALS": {
       "type": "remote",
       "url": "https://mcp.intervals.icu/mcp",
@@ -302,11 +303,18 @@
     // HOSTINGER. No wildcard allow anywhere — unknown/dynamic tools stay
     // denied.
     "HOSTINGER_*": "deny",
+    // #635 (MADR-0043 D2): the connected INTERVALS connector advertises two
+    // MCP resources (conventions, orientation) — deny the built-in resource
+    // list/read actions for INTERVALS at the root (the classified
+    // get_orientation tool covers orientation as a read). No server-provided
+    // INTERVALS:* skills are advertised, so no skill rule is added.
     "opencode_list_mcp_resources": {
-      "HOSTINGER": "deny"
+      "HOSTINGER": "deny",
+      "INTERVALS": "deny"
     },
     "opencode_read_mcp_resource": {
-      "HOSTINGER:*": "deny"
+      "HOSTINGER:*": "deny",
+      "INTERVALS:*": "deny"
     },
     // #623 (MADR-0041, @cyber-security Phase B C2): the connected Hostinger
     // server exposes 18 HOSTINGER:* skills in the catalog of every agent;

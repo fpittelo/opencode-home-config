@@ -103,7 +103,7 @@ INVENTORY: tuple[Mapping[str, str], ...] = (
     },
     {
         "tool": "podman",
-        "invoked_where": "opencode.jsonc mcp.INTERVALS command[0]; install.sh pre-pull",
+        "invoked_where": "harness/run.sh container fallback runtime; install.sh presence guard (MADR-0024 D4; INTERVALS is the official remote connector since #635/MADR-0043)",
         "guard": GUARD_COMMAND_V,
         "guard_var": "CONTAINER_RUNTIME",
     },

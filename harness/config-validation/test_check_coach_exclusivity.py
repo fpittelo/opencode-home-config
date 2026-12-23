@@ -86,6 +86,7 @@ Run:
 """
 from __future__ import annotations
 
+import copy
 import json
 import subprocess
 import sys
@@ -201,6 +202,75 @@ GITHUB_OAUTH_FORBIDDEN_FLAGS = (
 GITHUB_SERVERS_FIXTURE_REL = (
     Path("harness") / "config-validation" / "github-mcp-servers.json"
 )
+
+# #635 (MADR-0043): official Intervals.icu MCP Connector fixture mirror.
+INTERVALS_FIXTURE_REL = (
+    Path("harness") / "config-validation" / "intervals-mcp-tool-classification.json"
+)
+INTERVALS_SERVER_URL = "https://mcp.intervals.icu/mcp"
+INTERVALS_SNAPSHOT_DATE = "2026-12-23"
+INTERVALS_READ_TOOLS = (
+    "get_readiness",
+    "get_week_review",
+    "get_month_review",
+    "get_year_review",
+    "get_fitness",
+    "get_totals",
+    "get_wellness",
+    "list_activities",
+    "get_activity",
+    "get_activity_streams",
+    "get_best_efforts",
+    "get_sft_analysis",
+    "get_plan",
+    "preview_workout",
+    "get_orientation",
+    "get_custom_items",
+    "get_workout_library",
+    "get_coaching_file",
+    "get_status",
+)
+INTERVALS_WRITE_TOOLS = (
+    "schedule_workout",
+    "update_planned_workout",
+    "schedule_calendar_event",
+    "update_calendar_event",
+    "log_wellness",
+    "update_activity",
+    "add_activity_comment",
+    "log_activity",
+    "save_workout_to_library",
+)
+INTERVALS_DELETE_TOOLS = (
+    "delete_activity",
+    "delete_duplicate_activities",
+    "delete_planned_event",
+    "delete_library_item",
+)
+INTERVALS_ADMIN_TOOLS = (
+    "apply_calendar_changes",
+    "apply_training_plan",
+    "create_training_plan",
+    "update_sport_settings",
+    "update_activity_type_settings",
+    "update_weekly_availability",
+    "rename_library_folder",
+    "update_library_workout",
+    "save_to_coaching_file",
+    "assign_gear_to_activities",
+    "disconnect",
+    "send_feedback",
+)
+INTERVALS_ALLOW_TOOLS = INTERVALS_READ_TOOLS + INTERVALS_WRITE_TOOLS
+INTERVALS_DENY_TOOLS = INTERVALS_DELETE_TOOLS + INTERVALS_ADMIN_TOOLS
+INTERVALS_ALLOW_KEYS = tuple(f"INTERVALS_{tool}" for tool in INTERVALS_ALLOW_TOOLS)
+INTERVALS_DENY_KEYS = tuple(f"INTERVALS_{tool}" for tool in INTERVALS_DENY_TOOLS)
+INTERVALS_CLASS_MAP = {
+    **{tool: "read" for tool in INTERVALS_READ_TOOLS},
+    **{tool: "write" for tool in INTERVALS_WRITE_TOOLS},
+    **{tool: "delete" for tool in INTERVALS_DELETE_TOOLS},
+    **{tool: "admin" for tool in INTERVALS_ADMIN_TOOLS},
+}
 
 # Namespace -> agent file -> required tool-level permission keys beyond the
 # namespace wildcard (governed partial-allow posture, #252/MADR-0011 C3,
@@ -327,12 +397,21 @@ AGENT_NAMES = (
 )
 
 
-def valid_permission() -> dict[str, str]:
+def valid_permission() -> dict[str, object]:
     """Global baseline: every canonical key of every namespace denied."""
-    permission: dict[str, str] = {}
+    permission: dict[str, object] = {}
     for keys, _ in NAMESPACE_CASES.values():
         for key in keys:
             permission[key] = "deny"
+    # #635 (MADR-0043 D2): root MCP resource denies for INTERVALS.
+    permission["opencode_list_mcp_resources"] = {
+        "HOSTINGER": "deny",
+        "INTERVALS": "deny",
+    }
+    permission["opencode_read_mcp_resource"] = {
+        "HOSTINGER:*": "deny",
+        "INTERVALS:*": "deny",
+    }
     return permission
 
 
@@ -342,6 +421,17 @@ def valid_agent_rules(name: str) -> dict[str, str]:
     # the governed GitHub namespace rules follow it (last-match-wins order).
     rules: dict[str, str] = {"GITHUB_*": "deny"}
     for keys, allow_agents in NAMESPACE_CASES.values():
+        if keys == ("INTERVALS_*",):
+            # #635 (MADR-0043 D2): @coach has an explicit tool allow-list and
+            # ordered denies (no wildcard); other agents keep wildcard deny.
+            if f"{name}.md" in allow_agents:
+                for key in INTERVALS_ALLOW_KEYS:
+                    rules[key] = "allow"
+                for key in INTERVALS_DENY_KEYS:
+                    rules[key] = "deny"
+            else:
+                rules["INTERVALS_*"] = "deny"
+            continue
         value = "allow" if f"{name}.md" in allow_agents else "deny"
         for key in keys:
             rules[key] = value
@@ -360,6 +450,24 @@ def valid_agent_rules(name: str) -> dict[str, str]:
     return rules
 
 
+def valid_intervals_fixture() -> dict[str, object]:
+    """Canonical 44-tool INTERVALS classification fixture (#635)."""
+    rows: dict[str, dict[str, str]] = {}
+    for tool in INTERVALS_ALLOW_TOOLS:
+        rows[tool] = {"class": INTERVALS_CLASS_MAP[tool], "coach": "allow"}
+    for tool in INTERVALS_DENY_TOOLS:
+        rows[tool] = {"class": INTERVALS_CLASS_MAP[tool], "coach": "deny"}
+    return {
+        "server": "INTERVALS",
+        "snapshot_date": INTERVALS_SNAPSHOT_DATE,
+        "snapshot_tool_count": 44,
+        "unknown_disposition": "deny",
+        "agent": "coach",
+        "coach_star_policy": "deny",
+        "tools": rows,
+    }
+
+
 def valid_mcp() -> dict[str, object]:
     """Canonical MCP topology: INTERVALS, disabled GITHUB rollback entry,
     reviewer, GITHUB_OAUTH, OpenRouter (#581/MADR-0037: GITHUB_SECURITY retired)."""
@@ -375,17 +483,10 @@ def valid_mcp() -> dict[str, object]:
             },
             "enabled": False,
         },
-        # #586: the Coach server renamed COACH_MAIN -> INTERVALS.
+        # #635 (MADR-0043 D1): official remote Intervals.icu MCP Connector.
         "INTERVALS": {
-            "type": "local",
-            "command": [
-                "podman",
-                "run",
-                "-i",
-                "--rm",
-                "--pull=missing",
-                "ghcr.io/fpittelo/coach:latest",
-            ],
+            "type": "remote",
+            "url": INTERVALS_SERVER_URL,
             "enabled": True,
         },
         # #526: the reviewer server reads issues, denies every issue write.
@@ -488,7 +589,7 @@ def valid_github_servers_fixture() -> dict[str, object]:
 
 
 def build_repo(
-    permission: dict[str, str],
+    permission: dict[str, object],
     agent_rules: dict[str, dict[str, str]],
     config_text: str | None = None,
     mcp: dict[str, object] | None = None,
@@ -498,6 +599,8 @@ def build_repo(
     classification_text: str | None = None,
     servers_fixture: dict[str, object] | None = None,
     servers_fixture_text: str | None = None,
+    intervals_fixture: dict[str, object] | None = None,
+    intervals_fixture_text: str | None = None,
 ) -> Path:
     """Materialize a throwaway repo (opencode.jsonc + agents/ + fixture) and return it."""
     root = Path(tempfile.mkdtemp())
@@ -553,6 +656,19 @@ def build_repo(
         )
         classification_path.write_text(
             json.dumps(table, indent=2) + "\n", encoding="utf-8"
+        )
+    intervals_path = root / INTERVALS_FIXTURE_REL
+    intervals_path.parent.mkdir(parents=True, exist_ok=True)
+    if intervals_fixture_text is not None:
+        intervals_path.write_text(intervals_fixture_text, encoding="utf-8")
+    else:
+        fixture = (
+            valid_intervals_fixture()
+            if intervals_fixture is None
+            else intervals_fixture
+        )
+        intervals_path.write_text(
+            json.dumps(fixture, indent=2) + "\n", encoding="utf-8"
         )
     return root
 
@@ -759,7 +875,7 @@ class CoachServerTopologyTests(GateTestCase):
     def test_coach_main_posture_wrong_fails(self) -> None:
         for mutation, fragment in (
             ("disabled", "enabled"),
-            ("image", "coach:latest"),
+            ("container", "forbidden key"),
         ):
             with self.subTest(mutation=mutation):
                 mcp = valid_mcp()
@@ -770,10 +886,217 @@ class CoachServerTopologyTests(GateTestCase):
                 else:
                     server["command"] = [
                         "podman", "run", "-i", "--rm", "--pull=missing",
-                        "ghcr.io/fpittelo/coach:dev",
+                        "ghcr.io/fpittelo/coach:latest",
                     ]
                 proc = run_checker(build_repo(valid_permission(), {}, mcp=mcp))
                 self.assert_gate_fails(proc, fragment)
+
+
+class IntervalsOfficialConnectorTests(GateTestCase):
+    """#635 (MADR-0043): official remote INTERVALS connector + explicit policy."""
+
+    def test_remote_entry_mutations_fail(self) -> None:
+        mutations = (
+            "type",
+            "url",
+            "enabled",
+            "command",
+            "environment",
+            "oauth",
+            "headers",
+            "missing-url",
+        )
+        for mutation in mutations:
+            with self.subTest(mutation=mutation):
+                mcp = valid_mcp()
+                server = mcp["INTERVALS"]
+                assert isinstance(server, dict)
+                if mutation == "type":
+                    server["type"] = "local"
+                elif mutation == "url":
+                    server["url"] = "https://example.invalid/mcp"
+                elif mutation == "enabled":
+                    server["enabled"] = False
+                elif mutation == "command":
+                    server["command"] = ["podman", "run", "coach:latest"]
+                elif mutation == "environment":
+                    server["environment"] = {"INTERVALS_API_KEY": "{env:INTERVALS_API_KEY}"}
+                elif mutation == "oauth":
+                    server["oauth"] = {"client_id": "x"}
+                elif mutation == "headers":
+                    server["headers"] = {"Authorization": "Bearer x"}
+                elif mutation == "missing-url":
+                    del server["url"]
+                proc = run_checker(build_repo(valid_permission(), {}, mcp=mcp))
+                self.assert_gate_fails(proc, "INTERVALS")
+
+    def test_container_reappearance_fails(self) -> None:
+        mcp = valid_mcp()
+        mcp["INTERVALS"] = {
+            "type": "local",
+            "command": [
+                "podman", "run", "-i", "--rm", "--pull=missing",
+                "-e", "INTERVALS_API_KEY", "-e", "INTERVALS_ATHLETE_ID",
+                "ghcr.io/fpittelo/coach:latest",
+            ],
+            "environment": {
+                "INTERVALS_API_KEY": "{env:INTERVALS_API_KEY}",
+                "INTERVALS_ATHLETE_ID": "{env:INTERVALS_ATHLETE_ID}",
+            },
+            "enabled": True,
+        }
+        proc = run_checker(build_repo(valid_permission(), {}, mcp=mcp))
+        self.assert_gate_fails(
+            proc, "forbidden key", "type must be 'remote'", "INTERVALS_API_KEY"
+        )
+
+    def test_retired_secret_names_in_config_or_agent_fail(self) -> None:
+        config = (
+            json.dumps(
+                {"permission": valid_permission(), "mcp": valid_mcp()}, indent=2
+            )
+            + "\n// INTERVALS_API_KEY is retired\n"
+        )
+        proc = run_checker(build_repo(valid_permission(), {}, config_text=config))
+        self.assert_gate_fails(proc, "retired secret name", "INTERVALS_API_KEY")
+
+        root = build_repo(valid_permission(), {})
+        coach = root / "agents" / "coach.md"
+        coach.write_text(
+            coach.read_text(encoding="utf-8") + "\nINTERVALS_ATHLETE_ID\n",
+            encoding="utf-8",
+        )
+        proc = run_checker(root)
+        self.assert_gate_fails(proc, "retired secret name", "INTERVALS_ATHLETE_ID")
+
+    def test_resource_deny_removal_or_allow_fails(self) -> None:
+        for action, resource in (
+            ("opencode_list_mcp_resources", "INTERVALS"),
+            ("opencode_read_mcp_resource", "INTERVALS:*"),
+        ):
+            for mutation in ("missing", "allow"):
+                with self.subTest(action=action, mutation=mutation):
+                    permission = copy.deepcopy(valid_permission())
+                    mapping = permission[action]
+                    assert isinstance(mapping, dict)
+                    if mutation == "missing":
+                        del mapping[resource]
+                    else:
+                        mapping[resource] = "allow"
+                    proc = run_checker(build_repo(permission, {}))
+                    self.assert_gate_fails(proc, action, resource)
+
+    def test_intervals_skill_rule_fails(self) -> None:
+        permission = copy.deepcopy(valid_permission())
+        permission["skill"] = {"INTERVALS:*": "deny"}
+        proc = run_checker(build_repo(permission, {}))
+        self.assert_gate_fails(proc, "unexpected INTERVALS skill rule", "INTERVALS:*")
+
+    def test_coach_wildcard_allow_or_deny_fails(self) -> None:
+        for value in ("allow", "deny"):
+            with self.subTest(value=value):
+                rules = valid_agent_rules("coach")
+                rules["INTERVALS_*"] = value
+                proc = run_checker(build_repo(valid_permission(), {"coach": rules}))
+                self.assert_gate_fails(
+                    proc, "coach.md", "'INTERVALS_*' wildcard is forbidden"
+                )
+
+    def test_coach_unknown_tool_rule_fails(self) -> None:
+        rules = valid_agent_rules("coach")
+        rules["INTERVALS_unknown_tool"] = "allow"
+        proc = run_checker(build_repo(valid_permission(), {"coach": rules}))
+        self.assert_gate_fails(proc, "coach.md", "INTERVALS_unknown_tool")
+
+    def test_missing_allow_or_deny_rule_fails(self) -> None:
+        for key in (INTERVALS_ALLOW_KEYS[0], INTERVALS_DENY_KEYS[0]):
+            with self.subTest(key=key):
+                rules = valid_agent_rules("coach")
+                del rules[key]
+                proc = run_checker(build_repo(valid_permission(), {"coach": rules}))
+                self.assert_gate_fails(proc, "coach.md", key)
+
+    def test_misordered_allow_deny_rules_fail(self) -> None:
+        rules = valid_agent_rules("coach")
+        first_allow = INTERVALS_ALLOW_KEYS[0]
+        value = rules.pop(first_allow)
+        rules[first_allow] = value
+        proc = run_checker(build_repo(valid_permission(), {"coach": rules}))
+        self.assert_gate_fails(proc, "coach.md", first_allow, "after the allow-list")
+
+        rules = valid_agent_rules("coach")
+        deny0, deny1 = INTERVALS_DENY_KEYS[0], INTERVALS_DENY_KEYS[1]
+        swapped: dict[str, str] = {}
+        for key, val in rules.items():
+            if key == deny0:
+                continue
+            if key == deny1:
+                swapped[deny1] = val
+                swapped[deny0] = rules[deny0]
+                continue
+            swapped[key] = val
+        proc = run_checker(build_repo(valid_permission(), {"coach": swapped}))
+        self.assert_gate_fails(proc, "coach.md", "deny order violated")
+
+    def test_other_agent_intervals_tool_allow_fails(self) -> None:
+        rules = valid_agent_rules("architect")
+        rules["INTERVALS_get_readiness"] = "allow"
+        proc = run_checker(build_repo(valid_permission(), {"architect": rules}))
+        self.assert_gate_fails(proc, "architect.md", "INTERVALS_get_readiness")
+
+    def test_fixture_drift_fails(self) -> None:
+        base = valid_intervals_fixture()
+        rows = base["tools"]
+        assert isinstance(rows, dict)
+        mutations: list[tuple[str, dict[str, object], str]] = []
+        f = copy.deepcopy(base)
+        del f["tools"]["get_readiness"]  # type: ignore[index]
+        mutations.append(("missing-tool", f, "missing live INTERVALS tool"))
+        f = copy.deepcopy(base)
+        f["tools"]["new_tool"] = {"class": "read", "coach": "allow"}  # type: ignore[index]
+        mutations.append(("extra-tool", f, "new_tool"))
+        f = copy.deepcopy(base)
+        f["tools"]["get_readiness"]["class"] = "write"  # type: ignore[index]
+        mutations.append(("wrong-class", f, "class must be 'read'"))
+        f = copy.deepcopy(base)
+        f["tools"]["delete_activity"]["coach"] = "allow"  # type: ignore[index]
+        mutations.append(("wrong-coach", f, "coach disposition must be 'deny'"))
+        f = copy.deepcopy(base)
+        f["snapshot_date"] = "2026-12-22"
+        mutations.append(("snapshot-date", f, "snapshot_date"))
+        f = copy.deepcopy(base)
+        f["snapshot_tool_count"] = 43
+        mutations.append(("snapshot-count", f, "snapshot_tool_count"))
+        f = copy.deepcopy(base)
+        f["unknown_disposition"] = "allow"
+        mutations.append(("unknown-disposition", f, "unknown_disposition"))
+        f = copy.deepcopy(base)
+        f["coach_star_policy"] = "allow"
+        mutations.append(("coach-star-policy", f, "coach_star_policy"))
+        for name, fixture, fragment in mutations:
+            with self.subTest(mutation=name):
+                proc = run_checker(
+                    build_repo(valid_permission(), {}, intervals_fixture=fixture)
+                )
+                self.assert_gate_fails(proc, fragment)
+        proc = run_checker(
+            build_repo(
+                valid_permission(),
+                {},
+                intervals_fixture_text='{"server":"INTERVALS","tools":{"a":{"class":"read","coach":"allow"},"a":{"class":"read","coach":"allow"}}}',
+            )
+        )
+        self.assert_gate_fails(proc, "duplicate fixture key")
+
+    def test_fixture_binding_between_agent_rules_and_fixture(self) -> None:
+        fixture = copy.deepcopy(valid_intervals_fixture())
+        fixture["tools"]["get_readiness"]["coach"] = "deny"  # type: ignore[index]
+        proc = run_checker(
+            build_repo(valid_permission(), {}, intervals_fixture=fixture)
+        )
+        self.assert_gate_fails(
+            proc, "INTERVALS_get_readiness", "bidirectional fixture binding"
+        )
 
 
 class GitHubDisabledAndRetirementTests(GateTestCase):
@@ -1892,7 +2215,7 @@ class CoachDoctrineSsotTest(unittest.TestCase):
         text = self.read(COACH_SKILL)
         for fragment in (
             "NEVER use Percentage of FTP",
-            "intervals_get_sport_settings",
+            "get_orientation",
             "Warm-up",
             "Work Intervals",
             "Recovery / Rest Periods",

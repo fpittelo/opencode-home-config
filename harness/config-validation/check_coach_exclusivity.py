@@ -55,11 +55,16 @@ permission key or mcp server name starting with COACH fails the gate, so the
 old and the new name cannot coexist.
 
 The gate also pins the Coach MCP topology itself (`mcp` block of
-opencode.jsonc, #500/#586): exactly one server, named INTERVALS, enabled, and
-consuming the `coach:latest` promotion tag (#107), with no server name
-starting with COACH remaining — a regression here is invisible to every
-permission check while leaving the athlete with zero (or duplicate) Coach
-servers.
+opencode.jsonc, #500/#586, #635/MADR-0043): exactly one server, named
+INTERVALS, enabled, and using the official legacy top-level remote entry
+(`type: remote`, `url: https://mcp.intervals.icu/mcp`, no
+command/environment/oauth/headers, no API-key variable text), with no server
+name starting with COACH remaining. The 44-tool live snapshot (2026-12-23) is
+classified in `intervals-mcp-tool-classification.json`; @coach carries an
+explicit 19-read + 9-workflow-write allow-list and 16 ordered denies (no
+wildcard allow; unknown = deny via the root baseline), the six other agents
+keep `INTERVALS_*: deny`, and the root denies the two MCP resources (0
+INTERVALS:* skills advertised → no skill rule).
 
 #581 (MADR-0037): the token-based `GITHUB` server is disabled but kept as the
 rollback entry — its entry must exist with `enabled` exactly `false` (a
@@ -116,6 +121,19 @@ from pathlib import Path
 from jsonc_utils import strip_jsonc
 
 FRONT_MATTER_RE = re.compile(r"\A---\r?\n(.*?)\r?\n---\r?\n", re.DOTALL)
+
+
+class _DuplicateKeyError(ValueError):
+    """Raised when a JSON fixture repeats a key (last value would win silently)."""
+
+
+def no_duplicate_pairs(pairs: list[tuple[str, object]]) -> dict[str, object]:
+    result: dict[str, object] = {}
+    for key, value in pairs:
+        if key in result:
+            raise _DuplicateKeyError(f"duplicate fixture key '{key}'")
+        result[key] = value
+    return result
 
 # Governed namespaces: canonical permission patterns plus the only agent
 # specs allowed to carry "allow" (#150 for COACH_*, #207/MADR-0009 for the
@@ -285,6 +303,88 @@ REQUIRED_DENY_POLICIES: dict[str, dict[str, tuple[str, ...]]] = {
         for agent, tools in GITHUB_OAUTH_DENY_TOOLS.items()
     },
 }
+
+# #635 (MADR-0043): official Intervals.icu MCP Connector — remote Streamable
+# HTTP with CIMD OAuth, no API key. The 44-tool live snapshot (2026-12-23) is
+# classified in a committed fixture; @coach gets an explicit allow-list (no
+# wildcard allow), 16 tools are denied explicitly after the allows, and the
+# root INTERVALS_*: deny baseline keeps unknown tools denied.
+INTERVALS_SERVER_URL = "https://mcp.intervals.icu/mcp"
+INTERVALS_CLASSIFICATION = "intervals-mcp-tool-classification.json"
+INTERVALS_SNAPSHOT_DATE = "2026-12-23"
+INTERVALS_SNAPSHOT_TOOL_COUNT = 44
+INTERVALS_CLASSES = ("read", "write", "delete", "admin")
+INTERVALS_READ_TOOLS: tuple[str, ...] = (
+    "get_readiness",
+    "get_week_review",
+    "get_month_review",
+    "get_year_review",
+    "get_fitness",
+    "get_totals",
+    "get_wellness",
+    "list_activities",
+    "get_activity",
+    "get_activity_streams",
+    "get_best_efforts",
+    "get_sft_analysis",
+    "get_plan",
+    "preview_workout",
+    "get_orientation",
+    "get_custom_items",
+    "get_workout_library",
+    "get_coaching_file",
+    "get_status",
+)
+INTERVALS_WRITE_TOOLS: tuple[str, ...] = (
+    "schedule_workout",
+    "update_planned_workout",
+    "schedule_calendar_event",
+    "update_calendar_event",
+    "log_wellness",
+    "update_activity",
+    "add_activity_comment",
+    "log_activity",
+    "save_workout_to_library",
+)
+INTERVALS_DELETE_TOOLS: tuple[str, ...] = (
+    "delete_activity",
+    "delete_duplicate_activities",
+    "delete_planned_event",
+    "delete_library_item",
+)
+INTERVALS_ADMIN_TOOLS: tuple[str, ...] = (
+    "apply_calendar_changes",
+    "apply_training_plan",
+    "create_training_plan",
+    "update_sport_settings",
+    "update_activity_type_settings",
+    "update_weekly_availability",
+    "rename_library_folder",
+    "update_library_workout",
+    "save_to_coaching_file",
+    "assign_gear_to_activities",
+    "disconnect",
+    "send_feedback",
+)
+INTERVALS_ALLOW_TOOLS = INTERVALS_READ_TOOLS + INTERVALS_WRITE_TOOLS
+INTERVALS_DENY_TOOLS = INTERVALS_DELETE_TOOLS + INTERVALS_ADMIN_TOOLS
+INTERVALS_ALLOW_SET = frozenset(INTERVALS_ALLOW_TOOLS)
+INTERVALS_DENY_SET = frozenset(INTERVALS_DENY_TOOLS)
+INTERVALS_ALL_TOOLS = INTERVALS_ALLOW_SET | INTERVALS_DENY_SET
+INTERVALS_TOOL_CLASSES: dict[str, str] = {
+    **{tool: "read" for tool in INTERVALS_READ_TOOLS},
+    **{tool: "write" for tool in INTERVALS_WRITE_TOOLS},
+    **{tool: "delete" for tool in INTERVALS_DELETE_TOOLS},
+    **{tool: "admin" for tool in INTERVALS_ADMIN_TOOLS},
+}
+INTERVALS_ALLOW_KEYS = tuple(f"INTERVALS_{tool}" for tool in INTERVALS_ALLOW_TOOLS)
+INTERVALS_DENY_KEYS = tuple(f"INTERVALS_{tool}" for tool in INTERVALS_DENY_TOOLS)
+INTERVALS_TOOL_KEYS = frozenset(
+    {f"INTERVALS_{tool}" for tool in INTERVALS_ALL_TOOLS}
+)
+INTERVALS_EXPECTED_KEYS = frozenset({"type", "url", "enabled"})
+INTERVALS_UNKNOWN_PROBE = "INTERVALS_unknown_tool"
+INTERVALS_COACH_STAR_PROBE = "INTERVALS_coach_list_athletes"
 
 # #576 (MADR-0036): the two governed GitHub namespace wildcard rules that must
 # follow `GITHUB_*` in every agent file that carries both (regardless of the
@@ -733,8 +833,13 @@ def check_github_oauth_deny_inventory(
 
 
 def namespace_key_re(prefix: str) -> re.Pattern[str]:
-    """Permission-key matcher for one namespace (pattern-drift detection)."""
-    return re.compile(rf"^\s*({prefix}[A-Za-z0-9_]*\*?):\s*(allow|deny)\s*$")
+    """Permission-key matcher for one namespace (pattern-drift detection).
+
+    Requires the ``_`` separator so nested resource-deny lines such as
+    ``INTERVALS: deny`` under ``opencode_list_mcp_resources`` are not mistaken
+    for the tool namespace permission key (#635).
+    """
+    return re.compile(rf"^\s*({prefix}_[A-Za-z0-9_]*\*?):\s*(allow|deny)\s*$")
 
 
 ANY_RULE_RE = re.compile(r"^\s*([A-Za-z0-9_*]+):\s*(allow|deny)\s*$")
@@ -932,6 +1037,423 @@ def check_github_oauth_server(mcp: dict, rel: Path, failures: list[str]) -> None
             )
 
 
+def _interval_glob_match(pattern: str, value: str) -> bool:
+    regex = re.escape(pattern).replace(r"\*", ".*")
+    return re.fullmatch(regex, value) is not None
+
+
+def _expand_permission(
+    permission: dict[str, object],
+) -> list[tuple[str, str, str]]:
+    rules: list[tuple[str, str, str]] = []
+    for key, value in permission.items():
+        if not isinstance(key, str):
+            continue
+        if isinstance(value, str):
+            rules.append((key, "*", value))
+        elif isinstance(value, dict):
+            for resource, effect in value.items():
+                if isinstance(resource, str) and isinstance(effect, str):
+                    rules.append((key, resource, effect))
+    return rules
+
+
+def _evaluate_intervals(
+    root_permission: dict[str, object],
+    agent_sequence: list[tuple[str, str]],
+    tool_id: str,
+) -> str:
+    """Last-match-wins over OpenCode base allow + root + agent rules."""
+    effect = "allow"
+    for action, resource, rule_effect in _expand_permission(root_permission):
+        if _interval_glob_match(action, tool_id) and _interval_glob_match(
+            resource, "*"
+        ):
+            effect = rule_effect
+    for key, value in agent_sequence:
+        if _interval_glob_match(key, tool_id):
+            effect = value
+    return effect
+
+
+def check_intervals_server_entry(
+    mcp: dict[str, object], rel: Path, failures: list[str]
+) -> None:
+    """Pin the official remote INTERVALS entry (#635, MADR-0043 D1)."""
+    server = mcp.get("INTERVALS")
+    if not isinstance(server, dict):
+        failures.append(
+            f"{rel}: mcp 'INTERVALS' must exist as the official remote "
+            f"Intervals.icu MCP Connector entry (#635, MADR-0043 D1)"
+        )
+        return
+    extras = sorted(set(server) - INTERVALS_EXPECTED_KEYS)
+    if extras:
+        failures.append(
+            f"{rel}: mcp 'INTERVALS' carries forbidden key(s) {extras} — the "
+            "official remote entry must carry exactly type/url/enabled (no "
+            "command/environment/oauth/headers, #635 MADR-0043 D1)"
+        )
+    missing = sorted(INTERVALS_EXPECTED_KEYS - set(server))
+    if missing:
+        failures.append(
+            f"{rel}: mcp 'INTERVALS' missing key(s) {missing} (#635 MADR-0043 D1)"
+        )
+    if server.get("type") != "remote":
+        failures.append(
+            f"{rel}: mcp 'INTERVALS' type must be 'remote' (#635 MADR-0043 D1); "
+            f"found {server.get('type')!r}"
+        )
+    if server.get("url") != INTERVALS_SERVER_URL:
+        failures.append(
+            f"{rel}: mcp 'INTERVALS' url must be exactly "
+            f"'{INTERVALS_SERVER_URL}' (#635 MADR-0043 D1); found "
+            f"{server.get('url')!r}"
+        )
+    if server.get("enabled") is not True:
+        failures.append(
+            f"{rel}: mcp 'INTERVALS' must be enabled: true (#635 MADR-0043 D1); "
+            f"found {server.get('enabled')!r}"
+        )
+
+
+def check_intervals_resource_denies(
+    permission: dict[str, object], rel: Path, failures: list[str]
+) -> None:
+    """Root MCP resource denies for INTERVALS; no skill rule (0 skills)."""
+    for action, resource in (
+        ("opencode_list_mcp_resources", "INTERVALS"),
+        ("opencode_read_mcp_resource", "INTERVALS:*"),
+    ):
+        mapping = permission.get(action)
+        if not isinstance(mapping, dict):
+            failures.append(
+                f"{rel}: missing '{action}' INTERVALS deny (required root MCP "
+                f"resource deny, #635 MADR-0043 D2)"
+            )
+            continue
+        value = mapping.get(resource)
+        if value != "deny":
+            failures.append(
+                f"{rel}: '{action}' must deny '{resource}' (required root MCP "
+                f"resource deny, #635 MADR-0043 D2); found {value!r}"
+            )
+        for key, effect in mapping.items():
+            if isinstance(key, str) and "INTERVALS" in key and effect != "deny":
+                failures.append(
+                    f"{rel}: '{action}' entry '{key}' must be 'deny' — no "
+                    "INTERVALS resource allow (fail-closed, #635)"
+                )
+    skill = permission.get("skill")
+    if isinstance(skill, dict):
+        for key in sorted(skill):
+            if isinstance(key, str) and "INTERVALS" in key:
+                failures.append(
+                    f"{rel}: unexpected INTERVALS skill rule '{key}' — no "
+                    "INTERVALS:* skills are advertised, so no skill rule is "
+                    "added (#635 MADR-0043 D2)"
+                )
+
+
+def check_intervals_retired_secrets_absent(root: Path, failures: list[str]) -> None:
+    """No retired Intervals API-key variable names in config or agent specs."""
+    paths = [root / "opencode.jsonc", *sorted((root / "agents").glob("*.md"))]
+    for path in paths:
+        rel = path.relative_to(root)
+        try:
+            text = path.read_text(encoding="utf-8")
+        except OSError as exc:
+            failures.append(f"{rel}: unreadable ({exc})")
+            continue
+        for forbidden in ("INTERVALS_API_KEY", "INTERVALS_ATHLETE_ID"):
+            if forbidden in text:
+                failures.append(
+                    f"{rel}: retired secret name '{forbidden}' must not appear "
+                    "— the official connector uses OAuth with no API key "
+                    "(#635 MADR-0043 D1)"
+                )
+
+
+def load_intervals_classification(
+    root: Path, failures: list[str]
+) -> dict[str, object] | None:
+    """Load and validate the committed 44-tool INTERVALS classification fixture."""
+    path = root / "harness" / "config-validation" / INTERVALS_CLASSIFICATION
+    rel = path.relative_to(root)
+    try:
+        raw = json.loads(
+            path.read_text(encoding="utf-8"), object_pairs_hook=no_duplicate_pairs
+        )
+    except _DuplicateKeyError as exc:
+        failures.append(f"{rel}: {exc}")
+        return None
+    except (OSError, json.JSONDecodeError) as exc:
+        failures.append(f"{rel}: unreadable or invalid INTERVALS fixture ({exc})")
+        return None
+    if not isinstance(raw, dict):
+        failures.append(f"{rel}: INTERVALS fixture must be a JSON object")
+        return None
+    if raw.get("server") != "INTERVALS":
+        failures.append(f"{rel}: fixture 'server' must be 'INTERVALS'")
+    if raw.get("snapshot_date") != INTERVALS_SNAPSHOT_DATE:
+        failures.append(
+            f"{rel}: fixture 'snapshot_date' must be '{INTERVALS_SNAPSHOT_DATE}' "
+            "(live tools/list snapshot date)"
+        )
+    if raw.get("snapshot_tool_count") != INTERVALS_SNAPSHOT_TOOL_COUNT:
+        failures.append(
+            f"{rel}: fixture 'snapshot_tool_count' must be "
+            f"{INTERVALS_SNAPSHOT_TOOL_COUNT}"
+        )
+    if raw.get("unknown_disposition") != "deny":
+        failures.append(
+            f"{rel}: fixture 'unknown_disposition' must be 'deny' (fail-closed)"
+        )
+    if raw.get("agent") != "coach":
+        failures.append(f"{rel}: fixture 'agent' must be 'coach'")
+    if raw.get("coach_star_policy") != "deny":
+        failures.append(
+            f"{rel}: fixture 'coach_star_policy' must be 'deny' — all coach_* "
+            "tools are denied by policy (unknown = deny)"
+        )
+    tools = raw.get("tools")
+    if not isinstance(tools, dict) or not tools:
+        failures.append(f"{rel}: fixture 'tools' must be a non-empty object")
+        return None
+    missing = sorted(INTERVALS_ALL_TOOLS - set(tools))
+    extra = sorted(set(tools) - INTERVALS_ALL_TOOLS)
+    if missing:
+        failures.append(
+            f"{rel}: missing live INTERVALS tool classification(s) {missing} "
+            "(uncovered/gap tool)"
+        )
+    if extra:
+        failures.append(
+            f"{rel}: unclassified/unknown INTERVALS fixture tool(s) {extra} — "
+            "the fixture must cover exactly the 44 live tools (2026-12-23)"
+        )
+    for tool, row in tools.items():
+        if not isinstance(tool, str) or not tool:
+            failures.append(f"{rel}: fixture has an invalid tool name")
+            return None
+        if not isinstance(row, dict):
+            failures.append(f"{rel}: fixture row for '{tool}' must be an object")
+            continue
+        row_extra = sorted(set(row) - {"class", "coach"})
+        if row_extra:
+            failures.append(
+                f"{rel}: fixture row for '{tool}' carries unexpected key(s) "
+                f"{row_extra}"
+            )
+        tool_class = row.get("class")
+        coach = row.get("coach")
+        if tool_class not in INTERVALS_CLASSES:
+            failures.append(
+                f"{rel}: tool '{tool}' class must be one of "
+                f"{list(INTERVALS_CLASSES)}; found {tool_class!r}"
+            )
+        elif tool in INTERVALS_TOOL_CLASSES and tool_class != INTERVALS_TOOL_CLASSES[tool]:
+            failures.append(
+                f"{rel}: tool '{tool}' class must be "
+                f"'{INTERVALS_TOOL_CLASSES[tool]}' (#635 MADR-0043 D2); found "
+                f"{tool_class!r}"
+            )
+        if coach not in {"allow", "deny"}:
+            failures.append(
+                f"{rel}: tool '{tool}' coach disposition must be allow or deny; "
+                f"found {coach!r}"
+            )
+        elif tool in INTERVALS_ALL_TOOLS:
+            expected = "allow" if tool in INTERVALS_ALLOW_SET else "deny"
+            if coach != expected:
+                failures.append(
+                    f"{rel}: tool '{tool}' coach disposition must be "
+                    f"'{expected}' (#635 MADR-0043 D2); found {coach!r}"
+                )
+    return raw
+
+
+def check_intervals_agent_posture(
+    agent: Path,
+    rel: Path,
+    rules: dict[str, str],
+    failures: list[str],
+) -> None:
+    """Explicit @coach allow-list/ordered denies; other agents keep wildcard deny."""
+    if agent.name != "coach.md":
+        if "INTERVALS_*" not in rules:
+            failures.append(
+                f"{rel}: missing required permission key 'INTERVALS_*' "
+                "(every non-coach agent must deny the INTERVALS namespace "
+                "explicitly, #150/#635 MADR-0043 D2)"
+            )
+        elif rules["INTERVALS_*"] != "deny":
+            failures.append(
+                f"{rel}: 'INTERVALS_*' must be 'deny' (namespace-exclusivity "
+                "invariant, #150/#635); found "
+                f"'{rules['INTERVALS_*']}'"
+            )
+        for key in sorted(set(rules) - {"INTERVALS_*"}):
+            failures.append(
+                f"{rel}: unexpected INTERVALS permission key '{key}' — only "
+                "INTERVALS_* is canonical for non-coach agents (pattern drift)"
+            )
+        return
+    if "INTERVALS_*" in rules:
+        failures.append(
+            f"{rel}: 'INTERVALS_*' wildcard is forbidden for @coach — use the "
+            "explicit tool allow-list with no wildcard allow (#635 MADR-0043 D2)"
+        )
+    for key in INTERVALS_ALLOW_KEYS:
+        if key not in rules:
+            failures.append(
+                f"{rel}: missing required INTERVALS allow key '{key}' "
+                "(explicit @coach allow-list, #635 MADR-0043 D2)"
+            )
+        elif rules[key] != "allow":
+            failures.append(
+                f"{rel}: '{key}' must be 'allow' (@coach explicit allow-list, "
+                f"#635); found '{rules[key]}'"
+            )
+    for key in INTERVALS_DENY_KEYS:
+        if key not in rules:
+            failures.append(
+                f"{rel}: missing required INTERVALS deny key '{key}' "
+                "(explicit ordered deny, #635 MADR-0043 D2)"
+            )
+        elif rules[key] != "deny":
+            failures.append(
+                f"{rel}: '{key}' must be 'deny' (explicit ordered deny, "
+                f"#635); found '{rules[key]}'"
+            )
+    allowed_keys = set(INTERVALS_ALLOW_KEYS) | set(INTERVALS_DENY_KEYS)
+    for key in sorted(set(rules) - allowed_keys - {"INTERVALS_*"}):
+        failures.append(
+            f"{rel}: unexpected INTERVALS permission key '{key}' — only the "
+            "44 classified tool keys are canonical for @coach (#635 MADR-0043 D2)"
+        )
+    sequence = agent_rule_sequence(agent, namespace_key_re("INTERVALS"))
+    positions: dict[str, int] = {}
+    for index, (key, _value) in enumerate(sequence):
+        positions.setdefault(key, index)
+    allow_positions = [positions[k] for k in INTERVALS_ALLOW_KEYS if k in positions]
+    deny_positions = [positions[k] for k in INTERVALS_DENY_KEYS if k in positions]
+    if allow_positions and deny_positions and max(allow_positions) > min(deny_positions):
+        late_allows = sorted(
+            key
+            for key in INTERVALS_ALLOW_KEYS
+            if key in positions and positions[key] > min(deny_positions)
+        )
+        failures.append(
+            f"{rel}: all @coach INTERVALS explicit denies must appear after the "
+            f"allow-list (last-match-wins order, #635 MADR-0043 D2); late "
+            f"allow(s) {late_allows}"
+        )
+    previous = -1
+    for key in INTERVALS_DENY_KEYS:
+        if key not in positions:
+            continue
+        index = positions[key]
+        if index < previous:
+            failures.append(
+                f"{rel}: INTERVALS deny order violated at '{key}' — the 16 "
+                "denies must appear in the MADR-0043 D2 order (#635)"
+            )
+            break
+        previous = index
+
+
+def check_intervals_fixture_binding(root: Path, failures: list[str]) -> None:
+    """Bidirectional fixture ↔ @coach rule binding (allow ∪ deny = fixture)."""
+    path = root / "harness" / "config-validation" / INTERVALS_CLASSIFICATION
+    rel = path.relative_to(root)
+    try:
+        raw = json.loads(
+            path.read_text(encoding="utf-8"), object_pairs_hook=no_duplicate_pairs
+        )
+    except (_DuplicateKeyError, OSError, json.JSONDecodeError):
+        return
+    if not isinstance(raw, dict) or not isinstance(raw.get("tools"), dict):
+        return
+    rows = raw["tools"]
+    fixture_allow: set[str] = set()
+    fixture_deny: set[str] = set()
+    for tool, row in rows.items():
+        if not isinstance(tool, str) or not isinstance(row, dict):
+            continue
+        if row.get("coach") == "allow":
+            fixture_allow.add(f"INTERVALS_{tool}")
+        elif row.get("coach") == "deny":
+            fixture_deny.add(f"INTERVALS_{tool}")
+    if fixture_allow & fixture_deny:
+        failures.append(
+            f"{rel}: fixture tool(s) both allow and deny: "
+            f"{sorted(fixture_allow & fixture_deny)}"
+        )
+    fixture_all = fixture_allow | fixture_deny
+    fixture_tool_keys = {f"INTERVALS_{tool}" for tool in rows if isinstance(tool, str)}
+    if fixture_all != fixture_tool_keys:
+        failures.append(
+            f"{rel}: fixture allow ∪ deny must equal the fixture tool set "
+            "(every tool classified exactly once)"
+        )
+    coach = root / "agents" / "coach.md"
+    if not coach.is_file():
+        return
+    coach_rel = coach.relative_to(root)
+    rules = agent_rules(coach, namespace_key_re("INTERVALS"))
+    coach_allow = {key for key, value in rules.items() if value == "allow"}
+    coach_deny = {key for key, value in rules.items() if value == "deny"}
+    for label, derived, actual in (
+        ("allow", fixture_allow, coach_allow),
+        ("deny", fixture_deny, coach_deny),
+    ):
+        missing = sorted(derived - actual)
+        extra = sorted(actual - derived)
+        if missing:
+            failures.append(
+                f"{coach_rel}: missing INTERVALS {label} rule(s) for fixture "
+                f"tool(s) {missing} (#635 bidirectional fixture binding)"
+            )
+        if extra:
+            failures.append(
+                f"{coach_rel}: INTERVALS {label} rule(s) {extra} not present in "
+                "the classification fixture (#635 bidirectional fixture binding)"
+            )
+    unknown = sorted(set(rules) - fixture_tool_keys - {"INTERVALS_*"})
+    if unknown:
+        failures.append(
+            f"{coach_rel}: INTERVALS rule(s) {unknown} outside the committed "
+            "classification fixture (unknown = deny, #635)"
+        )
+
+
+def check_intervals_resolution(
+    root: Path, permission: dict[str, object], failures: list[str]
+) -> None:
+    """Resolve every advertised INTERVALS tool ID + unknown probes per agent."""
+    agents = sorted((root / "agents").glob("*.md"))
+    probes = [f"INTERVALS_{tool}" for tool in sorted(INTERVALS_ALL_TOOLS)]
+    probes += [INTERVALS_UNKNOWN_PROBE, INTERVALS_COACH_STAR_PROBE]
+    for agent in agents:
+        rel = agent.relative_to(root)
+        sequence = agent_rule_sequence(agent, namespace_key_re("INTERVALS"))
+        for tool_id in probes:
+            if agent.name == "coach.md" and tool_id.startswith("INTERVALS_"):
+                tool = tool_id.removeprefix("INTERVALS_")
+                expected = "allow" if tool in INTERVALS_ALLOW_SET else "deny"
+            else:
+                expected = "deny"
+            resolved = _evaluate_intervals(permission, sequence, tool_id)
+            if resolved != expected:
+                failures.append(
+                    f"{rel}: resolved permission for '{tool_id}' must be "
+                    f"'{expected}' (last-match-wins over root INTERVALS_*: deny "
+                    f"+ @coach explicit rules, #635 MADR-0043 D2); got "
+                    f"'{resolved}'"
+                )
+
+
 def check_global_baseline(root: Path, failures: list[str]) -> None:
     """Every governed namespace is default-denied at the root permission level."""
     config = root / "opencode.jsonc"
@@ -1037,21 +1559,15 @@ def check_global_baseline(root: Path, failures: list[str]) -> None:
             f"(renamed #586; dev→qa→main toggle retired, #500); found "
             f"{coach_servers}"
         )
-    intervals = mcp.get("INTERVALS")
-    if isinstance(intervals, dict):
-        if intervals.get("enabled") is not True:
-            failures.append(
-                f"{rel}: mcp 'INTERVALS' must be enabled: true — otherwise "
-                f"the athlete has zero active Coach servers (#500)"
-            )
-        command = intervals.get("command") or []
-        if not any(
-            isinstance(arg, str) and arg.endswith("coach:latest") for arg in command
-        ):
-            failures.append(
-                f"{rel}: mcp 'INTERVALS' image ref must end in 'coach:latest' "
-                f"(#107 image policy, #500); found {command!r}"
-            )
+    # #635 (MADR-0043 D1/D2): official remote Intervals.icu MCP Connector entry,
+    # root MCP resource denies, retired secret names absent, and the committed
+    # 44-tool classification fixture bound to @coach's explicit rules.
+    check_intervals_server_entry(mcp, rel, failures)
+    check_intervals_resource_denies(permission, rel, failures)
+    check_intervals_retired_secrets_absent(root, failures)
+    load_intervals_classification(root, failures)
+    check_intervals_fixture_binding(root, failures)
+    check_intervals_resolution(root, permission, failures)
     # #573 (MADR-0035): exact argv + empty-override environment of the OAuth
     # server, and the command+environment fixture pinning the three remaining
     # GitHub servers.
@@ -1451,6 +1967,11 @@ def check_agent_specs(root: Path, failures: list[str]) -> None:
             rules = agent_rules(agent, namespace_key_re(namespace))
             if not rules and not has_front_matter:
                 failures.append(f"{rel}: no YAML front-matter found")
+            if namespace == "INTERVALS":
+                # #635 (MADR-0043 D2): explicit @coach allow-list + ordered
+                # denies; non-coach agents keep the wildcard deny only.
+                check_intervals_agent_posture(agent, rel, rules, failures)
+                continue
             expected = "allow" if agent.name in policy["allow_agents"] else "deny"
             for key in policy["keys"]:
                 if key not in rules:
@@ -1534,7 +2055,9 @@ def main(argv: list[str]) -> int:
     print(
         f"PASS check_coach_exclusivity: global default-deny baselines + "
         f"{agent_count} agent spec(s) verified — INTERVALS_* is @coach-only "
-        f"(#150, single INTERVALS server #500/#586), BROWSER_* is "
+        f"(#150, single official remote INTERVALS connector #500/#586/#635, "
+        f"explicit allow-list + ordered denies + resource denies + fixture), "
+        f"BROWSER_* is "
         f"@developer/@devops-only (#207), "
         f"OPENROUTER_* is @architect/@coach-only and GITHUB_CODE_REVIEWER_* "
         f"is @code-reviewer-only (#365, MADR-0008; formal-review-only surface "
