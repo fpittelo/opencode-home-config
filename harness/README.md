@@ -99,7 +99,7 @@ These examples use the **local runtime** — rootless Podman ([MADR-0024](../doc
 
 ### Image Build Caching: BuildKit Cache Mounts
 
-Both Dockerfiles use `RUN --mount=type=cache,target=...` during tool installation:
+The Python and Rust runner Dockerfiles use `RUN --mount=type=cache,target=...` during tool installation:
 
 - Python: `/root/.cache/uv` is cached while installing `ruff`, `black`, etc.
 - Rust: `/usr/local/cargo/registry` and `/usr/local/cargo/git` are cached while building `cargo-audit` and `cargo-deny`.
@@ -114,7 +114,7 @@ Named volumes are ideal for **runtime** harness execution because they persist a
 
 ## 4. CI Integration
 
-The workflow `.github/workflows/harness-image-build.yml` builds and publishes both images on every push to `main` (the trunk — MADR-0017) and on PRs affecting the harness Dockerfiles. This workflow and these images **stay Docker-based** by design (MADR-0024 D1): GitHub-hosted runners are Docker-native and the pipeline depends on `docker/setup-buildx-action`, `docker/login-action`, `docker/metadata-action` and `docker/build-push-action`. Only the local surfaces (MCP servers, the `run.sh` fallback) moved to Podman.
+The workflow `.github/workflows/harness-image-build.yml` builds and publishes all three images (the two language runners plus the docs-validator image) on every push to `main` (the trunk — MADR-0017), on release tags `v*`, and on PRs affecting the harness Dockerfiles. This workflow and these images **stay Docker-based** by design (MADR-0024 D1): GitHub-hosted runners are Docker-native and the pipeline depends on `docker/setup-buildx-action`, `docker/login-action`, `docker/metadata-action` and `docker/build-push-action`. Only the local surfaces (MCP servers, the `run.sh` fallback) moved to Podman.
 
 ### Tagging Strategy
 
@@ -197,7 +197,7 @@ These are the local commands (§2); `harness/run.sh` resolves the same runtime f
 
 The Python deps phase runs `uv sync --all-extras` so the dev extras (the gate toolchain) are retained in the project `.venv` (#256 AC1). The gate command chains are identical in both paths (`pytest --cov-fail-under=80` included). The network-off guarantee of the gate phase is container-only; native runs execute on the host under the operator's own controls.
 
-`run-config-gate.sh` is the native pre-flight for **this configuration repository** (no `pyproject.toml`/`Cargo.toml`, so `run.sh` SKIPs its deps phase). It is **Tier A** of the two-tier config validation doctrine (§9): JSONC validation of `opencode.jsonc`, `bash -n install.sh` and `bash -n install-github-mcp.sh`, agent/skill presence, the direct real-repo invariant checkers (`check_agent_frontmatter.py`, `check_coach_exclusivity.py`, `check_browser_launch_flags.py`, `check_bash_permission_tiers.py`, `check_gitleaks_allowlist.py`, `check_external_prerequisites.py`, `check_installed_posture_freshness.py`, `check_github_mcp_installer.py`, `check_hostinger_mcp.py`), the three native docs validators (links, MADR, mermaid syntax), and the two DoD closeout suites (gates 17–18). Zero Docker, fail-fast, well under 5 s (measured 0.43 s on VIDAR before the #592 additions):
+`run-config-gate.sh` is the native pre-flight for **this configuration repository** (no `pyproject.toml`/`Cargo.toml`, so `run.sh` SKIPs its deps phase). It is **Tier A** of the two-tier config validation doctrine (§9): JSONC validation of `opencode.jsonc`, `bash -n install.sh` and `bash -n install-github-mcp.sh`, agent/skill presence, the direct real-repo invariant checkers (`check_agent_frontmatter.py`, `check_coach_exclusivity.py`, `check_browser_launch_flags.py`, `check_bash_permission_tiers.py`, `check_gitleaks_allowlist.py`, `check_external_prerequisites.py`, `check_installed_posture_freshness.py`, `check_vendor_integrity.py`, `check_github_mcp_installer.py`, `check_hostinger_mcp.py`), the three native docs validators (links, MADR, mermaid syntax), and the two DoD closeout suites (gates 17–18). Zero Docker, fail-fast, well under 5 s (measured 0.43 s on VIDAR before the #592 additions):
 
 ```bash
 bash harness/run-config-gate.sh            # this repo (default root)

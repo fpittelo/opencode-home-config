@@ -435,7 +435,7 @@ FAILED tests/test_models.py::test_rejects_empty_prompt
 
 **Pre-flight gate:**
 ```bash
-ruff check . && black --check . && isort --check-only . && mypy --strict . && pytest -W error --cov=.
+ruff check . && black --check . && isort --check-only . && mypy --strict . && pytest -W error --cov=. --cov-fail-under=80
 ```
 
 ## Testing Anti-Patterns

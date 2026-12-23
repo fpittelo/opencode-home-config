@@ -2,7 +2,7 @@
 
 Architecture documentation for the **HOME OpenCode configuration** (`opencode-home-config`), following the **arc42** template (v8.0) as operationalized by the `arc42-documentation` skill — consolidated into **3 cohesive views** (#342).
 
-**Document status:** active — 3-view layout (consolidation #342). MADR decisions are indexed in the single authoritative index [`docs/adr/README.md`](../../adr/README.md): 21 ADRs total, **19 accepted** (MADR-0012 and MADR-0016 superseded).
+**Document status:** active — 3-view layout (consolidation #342). MADR decisions are indexed in the single authoritative index [`docs/adr/README.md`](../../adr/README.md) — statuses and counts live in that index.
 
 ## Index
 
