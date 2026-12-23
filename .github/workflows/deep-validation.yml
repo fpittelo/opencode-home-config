@@ -255,6 +255,7 @@ jobs:
             harness/config-validation/test_doctor_script.py
             harness/config-validation/test_harness_run.py
             tests/test_standard_install.py
+            tests/test_freshen.py
             harness/config-validation/test_config_gate_tiers.py
             harness/config-validation/test_check_hostinger_mcp.py
             harness/config-validation/test_skill_inventory.py

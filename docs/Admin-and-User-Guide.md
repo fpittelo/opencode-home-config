@@ -65,7 +65,15 @@ This section is for the person who sets up and maintains the OpenCode environmen
 
 ### 2.2 Installation
 
-Clone-and-install commands: SSOT is [README — Installation](../README.md).
+Deploy (clone + install) commands: SSOT is [README — Installation](../README.md). Linux/WSL only — native Windows and Git Bash are unsupported (use WSL2 with the clone inside the WSL filesystem, never under `/mnt/c`).
+
+**Freshen (Linux/WSL):** pull the latest `main` and re-run the idempotent installer in one fail-closed command:
+
+```bash
+cd ~/projects/opencode-home-config && ./freshen.sh
+```
+
+**Windows via WSL2:** from PowerShell, `wsl -- bash -lc 'cd ~/projects/opencode-home-config && ./freshen.sh'` (deploy one-liner and rationale: [README — Deploy & freshen](../README.md#deploy--freshen)).
 
 **What `install.sh` does:**
 

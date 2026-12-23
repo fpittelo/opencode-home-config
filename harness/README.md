@@ -197,7 +197,7 @@ These are the local commands (§2); `harness/run.sh` resolves the same runtime f
 
 The Python deps phase runs `uv sync --all-extras` so the dev extras (the gate toolchain) are retained in the project `.venv` (#256 AC1). The gate command chains are identical in both paths (`pytest --cov-fail-under=80` included). The network-off guarantee of the gate phase is container-only; native runs execute on the host under the operator's own controls.
 
-`run-config-gate.sh` is the native pre-flight for **this configuration repository** (no `pyproject.toml`/`Cargo.toml`, so `run.sh` SKIPs its deps phase). It is **Tier A** of the two-tier config validation doctrine (§9): JSONC validation of `opencode.jsonc`, `bash -n install.sh` and `bash -n install-github-mcp.sh`, agent/skill presence, the direct real-repo invariant checkers (`check_agent_frontmatter.py`, `check_coach_exclusivity.py`, `check_browser_launch_flags.py`, `check_bash_permission_tiers.py`, `check_gitleaks_allowlist.py`, `check_external_prerequisites.py`, `check_installed_posture_freshness.py`, `check_vendor_integrity.py`, `check_github_mcp_installer.py`, `check_hostinger_mcp.py`), the three native docs validators (links, MADR, mermaid syntax), and the two DoD closeout suites (gates 17–18). Zero Docker, fail-fast, well under 5 s (measured 0.43 s on VIDAR before the #592 additions):
+`run-config-gate.sh` is the native pre-flight for **this configuration repository** (no `pyproject.toml`/`Cargo.toml`, so `run.sh` SKIPs its deps phase). It is **Tier A** of the two-tier config validation doctrine (§9): JSONC validation of `opencode.jsonc`, `bash -n install.sh`, `bash -n install-github-mcp.sh` and `bash -n freshen.sh`, agent/skill presence, the direct real-repo invariant checkers (`check_agent_frontmatter.py`, `check_coach_exclusivity.py`, `check_browser_launch_flags.py`, `check_bash_permission_tiers.py`, `check_gitleaks_allowlist.py`, `check_external_prerequisites.py`, `check_installed_posture_freshness.py`, `check_vendor_integrity.py`, `check_github_mcp_installer.py`, `check_hostinger_mcp.py`), the three native docs validators (links, MADR, mermaid syntax), and the two DoD closeout suites (gates 17–18). Zero Docker, fail-fast, well under 5 s (measured 0.43 s on VIDAR before the #592 additions):
 
 ```bash
 bash harness/run-config-gate.sh            # this repo (default root)
@@ -237,6 +237,12 @@ The standard-launch and secrets-migration regression suite (stdlib `unittest`, T
 python3 tests/test_standard_install.py
 ```
 
+The freshen-wrapper regression suite (stdlib `unittest`, Tier B §9, #638) guards `freshen.sh` — header and repo-root resolution from `${BASH_SOURCE[0]}`/`pwd -P`, the happy path (`git pull --ff-only origin main` then `./install.sh` from the repo root, exit code propagated), idempotent re-run, fail-closed prechecks with remediation messages (dirty tracked/untracked tree, non-`main` branch, detached HEAD, in-progress merge/rebase/cherry-pick, missing `git`), no recovery mutation and no install on `--ff-only` failure, and no write to `.secrets.env` or shell rc files. Every behavioral test runs a copy of `freshen.sh` against a sandboxed temporary repo with stubbed `git` and `install.sh`, a masked `PATH` and a fake `$HOME` — never the real home directory, never the network:
+
+```bash
+python3 tests/test_freshen.py
+```
+
 The agent front-matter validity gate (#338, `harness/config-validation/check_agent_frontmatter.py`) structurally parses the YAML front-matter block of every `agents/*.md` — `---` delimiters, YAML parseability with duplicate keys rejected, and the mandatory schema (`description`, `mode`, `openrouter/<slug>` model, `temperature` in [0, 2], non-empty `permission` mapping) — closing the #325 defect class where corrupted front-matter passed the indentation-insensitive namespace-exclusivity checker:
 
 ```bash
@@ -259,7 +265,7 @@ The split is machine-pinned by `harness/config-validation/test_config_gate_tiers
 | Gate | Check | Tier A — per-push (`run-config-gate.sh`) | Tier B — scheduled DV |
 | :--- | :--- | :--- | :--- |
 | 1 | `opencode.jsonc` parses as JSONC | gate 1 | — |
-| 2 | `bash -n install.sh` and `bash -n install-github-mcp.sh` | gate 2 | — |
+| 2 | `bash -n install.sh`, `bash -n install-github-mcp.sh` and `bash -n freshen.sh` | gate 2 | — |
 | 3 | Agent files present (7) | gate 3 | — |
 | 4 | Skill directories present (25) | gate 4 | — |
 | 5 | Native links validator | gate 5 — `check_links.py .` | — |

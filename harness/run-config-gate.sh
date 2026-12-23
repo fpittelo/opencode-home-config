@@ -52,10 +52,12 @@ with open("opencode.jsonc", encoding="utf-8") as handle:
         sys.exit(f"Invalid JSONC: {exc}")
 print("PASS run-config-gate: opencode.jsonc is valid JSONC")
 PY
-# gate 2 install.sh and the narrow github-mcp installer must be valid bash.
+# gate 2 install.sh, the narrow github-mcp installer and freshen.sh must be
+# valid bash.
 bash -n install.sh || fail "install.sh fails 'bash -n'"
 bash -n install-github-mcp.sh || fail "install-github-mcp.sh fails 'bash -n'"
-echo "PASS run-config-gate: install.sh and install-github-mcp.sh syntax OK"
+bash -n freshen.sh || fail "freshen.sh fails 'bash -n'"
+echo "PASS run-config-gate: install.sh, install-github-mcp.sh and freshen.sh syntax OK"
 # gate 3 all 7 agent files exist.
 for agent in architect coach code-reviewer cyber-security developer devops scrum-master; do
   test -f "agents/${agent}.md" || fail "missing agents/${agent}.md"
