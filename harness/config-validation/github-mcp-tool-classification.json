@@ -97,6 +97,16 @@
       ],
       "reviewer": "allow"
     },
+    "get_file_blame": {
+      "allowed_agents": [
+        "architect",
+        "cyber-security",
+        "developer",
+        "devops",
+        "scrum-master"
+      ],
+      "reviewer": "allow"
+    },
     "get_file_contents": {
       "allowed_agents": [
         "architect",

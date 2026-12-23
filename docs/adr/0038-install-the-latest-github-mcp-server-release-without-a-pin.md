@@ -108,3 +108,15 @@ Mechanism:
 - @cyber-security design review on #592 (comment 7836642320, APPROVE-WITH-CONDITIONS C1–C12)
 - Supersedes MADR-0002 decision point 3 and MADR-0026 for `github-mcp-server`; dated addenda in both records (accepted text unaltered)
 - `install-github-mcp.sh`, `install.sh`, `harness/config-validation/reviewer-tool-inventory.json`, `harness/config-validation/github-mcp-tool-classification.json`, `harness/config-validation/check_coach_exclusivity.py`, `harness/config-validation/check_github_mcp_installer.py`, `harness/config-validation/test_install_github_mcp.py`, `docs/Admin-and-User-Guide.md`, `docs/architecture/arc42/`
+
+## Addendum (2026-12-23) — github-mcp-server 2.4.2 inventory update and `get_file_blame` classification (#629)
+
+**Decision class:** dated annotation to the accepted decision above — **no new MADR** (C11 already mandates individual classification of every new tool) and no `decision-log.md` entry; the accepted text, C1–C12 and residuals R1–R8 above are untouched.
+
+**Context.** On 2026-12-23 `install-github-mcp.sh` held back the upstream latest production release **2.4.2** (exit 1, previous 2.4.1 binary kept, `~/.local/state/opencode-home/github-mcp-held-back` marker written) because its measured tool lists add **`get_file_blame`** to all three configured commands (`GITHUB`, `GITHUB_CODE_REVIEWER`, `GITHUB_OAUTH`; removed none). This is the designed fail-closed signal of C5/C11: a reviewed PR must update the committed inventory and classification before activation.
+
+**Decision.** Adopt the **2.4.2** tool inventory and classify `get_file_blame` individually:
+
+- **Classification:** `get_file_blame` is **read-only** (git blame metadata for a repository file; same read class as `get_file_contents` / `get_commit`; `repos` toolset — already inside the reviewer toolsets). Allowed to all five `GITHUB_OAUTH` agents (`architect`, `cyber-security`, `developer`, `devops`, `scrum-master`); reviewer (`code-reviewer` / `GITHUB_CODE_REVIEWER`) disposition `allow`. No new write capability; no change to commands, argv, toolsets, environment, scopes or permissions; no new credential; no accepted residual withdrawn or weakened (R1–R8 unchanged).
+- **Inventory baseline:** `reviewer-tool-inventory.json` `mcp_version` → `2.4.2`; `get_file_blame` added to `commands.GITHUB` (**48** tools), `commands.GITHUB_CODE_REVIEWER` (**29**), `commands.GITHUB_OAUTH` (**48**) and `tools` (**45** = 27 read + 2 formal review-write + 16 non-review write). `toolsets` (4), `review_write_tools` (2), `non_review_write_set` (16) and `exclude_tools` (**16**, unchanged) stay as accepted. The classification table gains the one `get_file_blame` row; `unknown_disposition` stays `deny`.
+- **Evidence:** measured from the 2.4.2 tool lists, names only; no release is downloaded in CI (C12). Activation of 2.4.2 and completion of the #627 host migration are recorded as post-merge operator evidence on #629 (names, counts, version and record fields only — no token material).

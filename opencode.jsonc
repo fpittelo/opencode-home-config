@@ -107,15 +107,16 @@
     // preserved on the binary transport.
     // #526/#528 (MADR-0022 addenda 2026-12-13 / 2026-12-17): the `issues`
     // toolset lets @code-reviewer read the linked issue's Acceptance Criteria
-    // independently before scope assessment — 44 tools in the committed
-    // inventory measured from the v2.4.1 binary (26 read + 2 formal
+    // independently before scope assessment — 45 tools in the committed
+    // inventory measured from the v2.4.2 binary (27 read + 2 formal
     // review-write + 16 non-review write, including update_issue_status added
-    // in 2.4.1). PO Option 1 (#528) reduces the reviewer write surface to
+    // in 2.4.1 and get_file_blame added read-only in 2.4.2). PO Option 1
+    // (#528) reduces the reviewer write surface to
     // exactly the two formal review-write tools (pull_request_review_write,
     // add_comment_to_pending_review): the same 16 ordered names are denied in
     // agents/code-reviewer.md AFTER the namespace allow (last-match-wins) AND
     // excluded here by exactly one --exclude-tools argument (two independent
-    // layers, one gate-9 SSOT constant; advertised 44 -> 28). No --read-only
+    // layers, one gate-9 SSOT constant; advertised 45 -> 29). No --read-only
     // (it would strip the mandatory PR review tools), no --features, no
     // --lockdown-mode; toolsets stay context,repos,pull_requests,issues. The
     // committed tool-name-only inventory covers all three server commands and

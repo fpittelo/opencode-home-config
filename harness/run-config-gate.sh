@@ -92,7 +92,7 @@ python3 harness/config-validation/check_agent_frontmatter.py . || fail "check_ag
 # per-agent restatement in agents/, and the sole allow whitelists (INTERVALS_*,
 # BROWSER_*, OPENROUTER_*, GITHUB_CODE_REVIEWER_*, GITHUB_OAUTH_*);
 # GITHUB_OAUTH_* is allowed to five agents with ordered tool denies bound to
-# the v2.4.1-measured inventory and the committed classification table (the
+# the v2.4.2-measured inventory and the committed classification table (the
 # SSOT for every tool's per-agent allow/deny decision and the reviewer
 # exclude/deny set), governed rule order (GITHUB_OAUTH_*,
 # GITHUB_CODE_REVIEWER_*) after GITHUB_*, last-match-wins resolution over the
