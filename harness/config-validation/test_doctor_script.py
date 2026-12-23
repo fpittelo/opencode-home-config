@@ -110,6 +110,10 @@ class DoctorScript(unittest.TestCase):
         self.assertNotIn("< \"${SECRETS_FILE}\"", text)
         self.assertNotIn("< \"$SECRETS_FILE\"", text)
         self.assertIn("stat -c", text)  # the only secrets-file access is stat
+        # #627 / MADR-0042: default secrets path and wording follow standard launch.
+        self.assertIn("/.config/opencode/.secrets.env}", text)
+        self.assertNotIn(".secrets-home.env", text)
+        self.assertNotIn("oc-home", text)
 
 
 if __name__ == "__main__":

@@ -1,6 +1,6 @@
 # MADR-0010: Per-pane dual-profile coexistence and secrets isolation
 
-- **Status:** accepted
+- **Status:** superseded (superseded by MADR-0042)
 - **Date:** 2026-10-10
 - **Deciders:** @fpittelo (PO approval 2026-10-10, incl. explicit risk-acceptance below), @architect, @cyber-security (STRIDE threat model #253 — verdict APPROVE-WITH-CONDITIONS, controls MC1–MC10)
 - **Driven by:** issue #244 · Prerequisite: #253 (STRIDE threat model) · Mirrored WORK ticket: fpittelo/opencode-work-config#177

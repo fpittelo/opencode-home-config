@@ -263,6 +263,14 @@ class SingleSourceAndDocsParity(unittest.TestCase):
         spec.loader.exec_module(module)
         return module
 
+    def test_secrets_file_defaults_to_standard_secrets_env(self) -> None:
+        module = self.load_probe()
+        self.assertEqual(
+            module.SECRETS_FILE, Path(".config", "opencode", ".secrets.env")
+        )
+        source = PROBE.read_text(encoding="utf-8")
+        self.assertNotIn(".secrets-home.env", source)
+
     def test_expected_map_is_single_sourced_and_matches_the_admin_guide(self) -> None:
         expected = self.load_probe().EXPECTED_IDENTITIES
         self.assertEqual(

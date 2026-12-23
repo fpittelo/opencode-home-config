@@ -78,7 +78,7 @@ TIER_B_SUITES = (
     "test_check_arch_coverage.py",
     "test_doctor_script.py",
     "test_harness_run.py",
-    "test_per_pane_profile_selection.py",
+    "test_standard_install.py",
     "test_skill_inventory.py",
     "test_check_hostinger_mcp.py",
 )

@@ -67,7 +67,7 @@ ENV_VARS: dict[str, str] = {
 
 DEFAULT_API_BASE_URL = "https://api.github.com"
 LOOPBACK_HOSTS = frozenset({"127.0.0.1", "localhost"})
-SECRETS_FILE = Path(".config", "opencode", ".secrets-home.env")
+SECRETS_FILE = Path(".config", "opencode", ".secrets.env")
 REVIEWER_ENV_VAR = "GITHUB_TOKEN_CODE_REVIEWER"
 REQUEST_TIMEOUT_SECONDS = 10
 SYSTEMCTL_TIMEOUT_SECONDS = 5

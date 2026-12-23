@@ -354,7 +354,7 @@
       "/home/frede/.config/**": "deny",
       "/home/frede/projects/**": "allow",
       "/home/frede/.config/opencode/**": "allow",
-      "/home/frede/.config/opencode/.secrets-*.env": "deny",
+      "/home/frede/.config/opencode/.secrets*.env": "deny",
       "/home/frede/.config/**/*.env": "deny",
       "/home/frede/.config/**/*.pem": "deny",
       "/home/frede/.config/**/*.key": "deny",
@@ -363,7 +363,7 @@
     "edit": {
       "/home/frede/projects/**": "allow",
       "/home/frede/.config/opencode/**": "allow",
-      "/home/frede/.config/opencode/.secrets-*.env": "deny",
+      "/home/frede/.config/opencode/.secrets*.env": "deny",
       "/home/frede/.config/**/*.env": "deny",
       "/home/frede/.config/**/*.pem": "deny",
       "/home/frede/.config/**/*.key": "deny",
@@ -499,7 +499,7 @@
       // denies because the command string names only the directory. Path-
       // scoped deny closes the bypass against the secrets directory itself
       // (verified live: `grep -r X ~/.config/opencode/` returned
-      // .secrets-home.env contents). Matches with or without trailing slash;
+      // .secrets.env contents). Matches with or without trailing slash;
       // also covers ~/.config/opencode.jsonc. Repo/worktree paths unaffected
       // (no ".config/opencode" substring).
       "*/.config/opencode*": "deny",
