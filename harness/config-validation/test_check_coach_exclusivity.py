@@ -28,7 +28,7 @@ designated whitelist agents:
                     five-agent access #576/MADR-0036 — OAuth server; rule
                     order after GITHUB_* for both governed GitHub namespaces,
                     ordered per-agent tool denies bound to the committed inventory
-                    and classification table (v2.4.1 baseline), last-match-wins resolution, exact argv and
+                    and classification table (v2.4.2 baseline), last-match-wins resolution, exact argv and
                     empty-override environment pinned)
 
 #581 (MADR-0037) step 2: GITHUB stays present with enabled: false as the
@@ -246,7 +246,7 @@ REVIEWER_COMMAND = (
     "--toolsets=context,repos,pull_requests,issues",
     REVIEWER_EXCLUDE_ARG,
 )
-# v2.4.1-measured tool-name-only inventory (44 tools = 26 read + 2
+# v2.4.2-measured tool-name-only inventory (45 tools = 27 read + 2
 # review-write + 16 non-review write). No schema/description snapshots.
 REVIEWER_TOOLS = (
     "add_comment_to_pending_review",
@@ -259,6 +259,7 @@ REVIEWER_TOOLS = (
     "delete_file",
     "fork_repository",
     "get_commit",
+    "get_file_blame",
     "get_file_contents",
     "get_label",
     "get_latest_release",
@@ -427,9 +428,9 @@ def agent_spec_text(name: str, rules: dict[str, str]) -> str:
 
 
 def valid_reviewer_fixture() -> dict[str, object]:
-    """Canonical v2.4.1 tool-name-only inventory fixture covering three commands."""
+    """Canonical v2.4.2 tool-name-only inventory fixture covering three commands."""
     return {
-        "mcp_version": "2.4.1",
+        "mcp_version": "2.4.2",
         "commands": {
             "GITHUB": list(DEFAULT_TOOLS),
             "GITHUB_CODE_REVIEWER": list(REVIEWER_COMMAND_TOOLS),
@@ -929,7 +930,7 @@ class OpenRouterServerKeyTests(GateTestCase):
 class ReviewerIssueToolsetPolicyTests(GateTestCase):
     """#526/#528/#592: reviewer toolset + 16-name write-surface reduction are pinned.
 
-    The v2.4.1-measured four-toolset surface advertises 44 tools: 26 read,
+    The v2.4.2-measured four-toolset surface advertises 45 tools: 27 read,
     2 formal review-write, and 16 non-review write tools. The reviewer allows
     only the two formal review-write tools; the 15 are denied at the OpenCode
     permission layer after the namespace allow (last-match-wins) AND excluded
@@ -1605,7 +1606,7 @@ class GitHubOAuthToolDenyTests(GateTestCase):
     """#576 (MADR-0036): ordered per-agent GITHUB_OAUTH tool denies + resolution.
 
     The approved deny table (2 / 11 / 14) is one gate-9 SSOT bound by name to
-    the v2.4.1-measured inventory and classification table; every deny must be written after the
+    the v2.4.2-measured inventory and classification table; every deny must be written after the
     GITHUB_OAUTH_* allow (last-match-wins), and the gate resolves
     representative tool IDs of the remaining GitHub namespaces per agent.
     """

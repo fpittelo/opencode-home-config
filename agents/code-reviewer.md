@@ -39,14 +39,15 @@ permission:
   # #526/#528 (MADR-0022 addenda 2026-12-13 / 2026-12-17) / #592 (MADR-0038):
   # the reviewer `issues` toolset is read-for-ACs only and the whole
   # non-review write surface of the four-toolset reviewer server (16 tools,
-  # measured from the v2.4.1 binary; update_issue_status added in 2.4.1) is
+  # measured from the v2.4.2 binary; update_issue_status added in 2.4.1,
+  # get_file_blame added read-only in 2.4.2) is
   # denied AFTER the namespace allow above (last-match-wins — a deny placed
   # before the allow would be overridden). Exactly these 16 names, in this
   # order, are the gate-9 SSOT that also drives the reviewer command's single
   # `--exclude-tools=<same 16>` process layer in opencode.jsonc (two
   # independent layers), asserted equal to the committed classification table
   # (github-mcp-tool-classification.json). Both formal review-write tools
-  # remain allowed (28 advertised after excludes, 44 without). A release that
+  # remain allowed (29 advertised after excludes, 45 without). A release that
   # changes the tool list is held back by install-github-mcp.sh until a
   # reviewed PR updates the inventory and the classification. Any feature
   # flag (especially pull_request_artifacts), flag change, toolset add/remove

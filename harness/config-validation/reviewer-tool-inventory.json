@@ -1,5 +1,5 @@
 {
-  "mcp_version": "2.4.1",
+  "mcp_version": "2.4.2",
   "commands": {
     "GITHUB": [
       "add_comment_to_pending_review",
@@ -13,6 +13,7 @@
       "delete_file",
       "fork_repository",
       "get_commit",
+      "get_file_blame",
       "get_file_contents",
       "get_label",
       "get_latest_release",
@@ -53,6 +54,7 @@
     "GITHUB_CODE_REVIEWER": [
       "add_comment_to_pending_review",
       "get_commit",
+      "get_file_blame",
       "get_file_contents",
       "get_label",
       "get_latest_release",
@@ -92,6 +94,7 @@
       "delete_file",
       "fork_repository",
       "get_commit",
+      "get_file_blame",
       "get_file_contents",
       "get_label",
       "get_latest_release",
@@ -147,6 +150,7 @@
     "delete_file",
     "fork_repository",
     "get_commit",
+    "get_file_blame",
     "get_file_contents",
     "get_label",
     "get_latest_release",

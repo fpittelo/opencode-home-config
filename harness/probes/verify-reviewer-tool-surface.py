@@ -5,8 +5,8 @@ Pins the two independent layers of the reviewer write-surface reduction
 (PO Option 1, MADR-0022 addendum 2026-12-17):
 
   | Configuration                    | MCP advertised | OpenCode effective |
-  | Final command with 15 excludes   | 28             | 28                 |
-  | Same toolsets without excludes   | 43             | 28                 |
+  | Final command with 16 excludes   | 29             | 29                 |
+  | Same toolsets without excludes   | 45             | 29                 |
 
 Layer 1 (process): the configured reviewer MCP command is spawned over stdio
 and asked only ``initialize`` / ``notifications/initialized`` / ``tools/list``

@@ -100,7 +100,7 @@ same parsed `mcp` object plus the `github-mcp-servers.json` fixture:
  - since #576 (MADR-0036) the ordered per-agent `GITHUB_OAUTH_<tool>`
    denies come from ONE shared table (`GITHUB_OAUTH_DENY_TOOLS`, 2 / 11 /
    13 tools), are required verbatim after `GITHUB_OAUTH_*: allow`, are
-   bound by name to the committed v2.4.1-measured tool inventory fixture, and
+   bound by name to the committed v2.4.2-measured tool inventory fixture, and
    representative tool IDs of the remaining GitHub namespaces resolve per
    agent by last-match-wins over the ordered rules.
 
@@ -171,7 +171,7 @@ NAMESPACE_POLICIES = {
 # #576 (MADR-0036): the approved ordered GITHUB_OAUTH tool deny table — the
 # single gate-9 SSOT for the per-agent OAuth tool denies (written after the
 # GITHUB_OAUTH_* allow, last-match-wins). Bound by name to the committed
-# v2.4.1-measured tool inventory fixture and the classification table; table
+# v2.4.2-measured tool inventory fixture and the classification table; table
 # shape 2 / 11 / 14.
 GITHUB_OAUTH_SCOPED_DENY_TOOLS: tuple[str, ...] = (
     "merge_pull_request",
@@ -243,7 +243,7 @@ PARTIAL_ALLOW_POLICIES: dict[str, dict[str, dict[str, str]]] = {}
 # Required tool-level DENY postures (#526/#528, MADR-0022 addenda 2026-12-13 /
 # 2026-12-17): one ordered non-review write-surface tuple is the gate-9 SSOT
 # driving the per-agent ordered permission denies AND the reviewer server's
-# --exclude-tools CSV, both bound to the committed v2.4.1-measured
+# --exclude-tools CSV, both bound to the committed v2.4.2-measured
 # tool-name-only inventory fixture and the classification table. Keys listed here are exempt from pattern drift for the
 # designated agent only; anywhere else they are drift.
 GITHUB_CODE_REVIEWER_REVIEW_WRITE_TOOLS = frozenset(
@@ -710,7 +710,7 @@ def check_tool_classification(
 def check_github_oauth_deny_inventory(
     inventory: dict[str, object] | None, failures: list[str]
 ) -> None:
-    """Bind every GITHUB_OAUTH deny tool name to the v2.4.1-measured inventory (#576/#592)."""
+    """Bind every GITHUB_OAUTH deny tool name to the v2.4.2-measured inventory (#576/#592)."""
     if inventory is None:
         return
     tools = inventory.get("tools")
@@ -727,7 +727,7 @@ def check_github_oauth_deny_inventory(
         if unknown:
             failures.append(
                 f"{rel}: GITHUB_OAUTH deny tool(s) for {agent} not present in "
-                f"the v2.4.1-measured tool inventory: {', '.join(unknown)} "
+                f"the v2.4.2-measured tool inventory: {', '.join(unknown)} "
                 f"(#576 fail-closed inventory binding)"
             )
 
@@ -1066,7 +1066,7 @@ def check_global_baseline(root: Path, failures: list[str]) -> None:
     inventory = load_reviewer_inventory(root, failures)
     check_github_code_reviewer_server(mcp, rel, failures, inventory)
     # #576 (MADR-0036): every GITHUB_OAUTH deny tool name must exist in the
-    # v2.4.1-measured tool inventory (a typo fails closed).
+    # v2.4.2-measured tool inventory (a typo fails closed).
     check_github_oauth_deny_inventory(inventory, failures)
     # #592 (MADR-0038): one committed classification table is the SSOT for the
     # per-agent GITHUB_OAUTH tool decisions and the reviewer exclude/deny set,
@@ -1109,7 +1109,7 @@ def check_github_disabled_server(mcp: dict, rel: Path, failures: list[str]) -> N
 # the exact-set pin rejects any broadened or dropped toolset. `--read-only` is
 # banned here (it would remove the mandatory PR review tools), `--features` is
 # banned (feature flags can add tools outside the pinned enumeration), and
-# `--lockdown-mode` is banned (no tools removed in the v2.4.1 measurement;
+# `--lockdown-mode` is banned (no tools removed in the v2.4.2 measurement;
 # content filter, not an authorization boundary). Exactly one
 # `--exclude-tools=<16-name CSV>`
 # mirrors the ordered permission deny set from the single gate-9 SSOT tuple.
@@ -1233,7 +1233,7 @@ def check_github_code_reviewer_server(
     ):
         failures.append(
             f"{rel}: mcp 'GITHUB_CODE_REVIEWER' must NOT carry "
-            f"'--lockdown-mode' (no tools removed in the v2.4.1 measurement; "
+            f"'--lockdown-mode' (no tools removed in the v2.4.2 measurement; "
             f"content filter, not an authorization boundary, #528); found "
             f"{command!r}"
         )
@@ -1538,10 +1538,10 @@ def main(argv: list[str]) -> int:
         f"@developer/@devops-only (#207), "
         f"OPENROUTER_* is @architect/@coach-only and GITHUB_CODE_REVIEWER_* "
         f"is @code-reviewer-only (#365, MADR-0008; formal-review-only surface "
-        f"with the 16 ordered deny/exclude tools, v2.4.1-measured inventory, "
+        f"with the 16 ordered deny/exclude tools, v2.4.2-measured inventory, "
         f"flags pinned per #526/#528), GITHUB_OAUTH_* is allowed to the five "
         f"agents (#573/MADR-0035, #576/MADR-0036; governed rule order after "
-        f"GITHUB_*, ordered per-agent tool denies bound to the v2.4.1-measured "
+        f"GITHUB_*, ordered per-agent tool denies bound to the v2.4.2-measured "
         f"inventory, last-match-wins resolution, exact argv and empty-override "
         f"environment pinned, three-entry command/environment fixture), GITHUB "
         f"is disabled ('enabled': false) as the rollback entry with GITHUB_*: "
