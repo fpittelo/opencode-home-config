@@ -319,7 +319,12 @@
     // #623 (MADR-0041, @cyber-security Phase B C2): the connected Hostinger
     // server exposes 18 HOSTINGER:* skills in the catalog of every agent;
     // the skill-action namespace deny hides/denies them fail-closed.
+    // #650 (MADR-0044): fail-closed default-deny skill baseline — "*": deny
+    // first ensures built-in subagents (explore, general, task) and any
+    // unconfigured persona inherit zero skills; agents re-allow their pinned
+    // allowlist in agents/*.md (Gate 27).
     "skill": {
+      "*": "deny",
       "HOSTINGER:*": "deny"
     },
     // #372 (audit finding C4, MADR-0008): root read/edit baselines. Same

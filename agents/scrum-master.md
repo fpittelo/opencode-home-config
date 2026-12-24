@@ -68,7 +68,13 @@ permission:
   opencode_read_mcp_resource:
     "HOSTINGER:*": deny
     "INTERVALS:*": deny
+  # #650 (MADR-0044): fail-closed skill allowlist — "*": deny first, pinned
+  # per-agent allowlist, "HOSTINGER:*": deny last (Gate 27).
   skill:
+    "*": deny
+    github-scrum-board: allow
+    home-governance: allow
+    release-automation: allow
     "HOSTINGER:*": deny
 ---
 

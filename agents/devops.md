@@ -82,7 +82,18 @@ permission:
     "INTERVALS:*": deny
   # #623 (MADR-0041, @cyber-security Phase B C2): hide the server-provided
   # HOSTINGER:* skills (namespace deny, fail-closed).
+  # #650 (MADR-0044): fail-closed skill allowlist — "*": deny first, pinned
+  # per-agent allowlist, "HOSTINGER:*": deny last (Gate 27).
   skill:
+    "*": deny
+    docker-expert: allow
+    gcp-docs: allow
+    github-scrum-board: allow
+    harness-engineering: allow
+    herdr: allow
+    home-governance: allow
+    opentofu-iac: allow
+    release-automation: allow
     "HOSTINGER:*": deny
 ---
 

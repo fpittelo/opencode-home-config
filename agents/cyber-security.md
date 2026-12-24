@@ -72,7 +72,14 @@ permission:
     "INTERVALS:*": deny
   # #623 (MADR-0041, @cyber-security Phase B C2): hide the server-provided
   # HOSTINGER:* skills (namespace deny, fail-closed).
+  # #650 (MADR-0044): fail-closed skill allowlist — "*": deny first, pinned
+  # per-agent allowlist, "HOSTINGER:*": deny last (Gate 27).
   skill:
+    "*": deny
+    docker-expert: allow
+    fastmcp-builder: allow
+    home-governance: allow
+    test-driven-development: allow
     "HOSTINGER:*": deny
 ---
 

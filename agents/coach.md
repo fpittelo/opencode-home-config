@@ -80,7 +80,11 @@ permission:
   opencode_read_mcp_resource:
     "HOSTINGER:*": deny
     "INTERVALS:*": deny
+  # #650 (MADR-0044): fail-closed skill allowlist — "*": deny first, pinned
+  # per-agent allowlist, "HOSTINGER:*": deny last (Gate 27).
   skill:
+    "*": deny
+    coach: allow
     "HOSTINGER:*": deny
 ---
 
@@ -109,6 +113,5 @@ You are NOT part of the software engineering SCRUM squad; your sole focus is dat
 | Skill | When to Activate | How It Helps |
 | :--- | :--- | :--- |
 | **`coach`** | **Mandatory on session start / before any workout creation.** | Single coaching doctrine SSOT: Part A methodology, Part B standing personal defaults, MCP tool matrix, Intervals.icu DSL, and response workflow (`skill({ id: "coach" })`). |
-| **`home-governance`** | When reviewing portfolio domains or overall HOME context. | Establishes persona context and privacy standards. |
 
 **KIS & YAGNI invariant:** deliver the smallest change serving the athlete's training need, report brief evidence, and treat over-delivery as a review finding — policy SSOT: `home-governance` §9.
