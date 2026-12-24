@@ -171,7 +171,6 @@ For all HOME projects, focus strictly on **engineering security best practices**
 | **`gcp-docs`** | When GCP workloads, APIs, quotas, or regional/data-residency choices are designed or documented. | Provides the docs-grounding discipline and curated docs map for docs.cloud.google.com. |
 | **`docker-expert`** | When reviewing container topology and deployment architecture. | Provides containerization and multi-stage build best practices. |
 | **`release-automation`** | When coordinating releases (tag `vX.Y.Z` on `main`) and tagging. | Details semantic tagging, approval requirements, and post-release board hygiene triggers. |
-| **`find-skills`** | When discovering new architectural domains or toolsets. | Discovers and installs appropriate skills from the ecosystem. |
 
 ---
 

@@ -173,7 +173,6 @@ If you encounter an unexpected failure with the **GitHub MCP Server**:
 | **`fastmcp-builder`** | When reviewing MCP server security, schemas, and transports. | Provides FastMCP security patterns: input sanitization, boundary protection, and error redaction. |
 | **`docker-expert`** | When reviewing Docker container hardening and base images. | Provides container security practices: non-root users, minimal images, and multi-stage builds. |
 | **`test-driven-development`** | When designing security regression tests (malformed inputs, auth failures). | Ensures automated tests verify security assertions. |
-| **`find-skills`** | When discovering new security audit tools or cryptography utilities. | Discovers and installs specialized security skills. |
 
 ---
 

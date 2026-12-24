@@ -238,7 +238,6 @@ When all sprint issues are merged into `main`:
 | **`home-governance`** | **Mandatory on sprint planning and board grooming.** | Establishes DoD, label taxonomy, trunk+tag lifecycle (MADR-0017), and issue-by-issue handoff protocols. |
 | **`github-scrum-board`** | **Mandatory during sprint marker management & board hygiene.** | Provides sprint marker structures, closing summary templates, and sprint closeout workflows. |
 | **`release-automation`** | When sprint deliverables are completed and promoting to `main`. | Guides sprint-marker closure, board hygiene, and automated release note generation. |
-| **`find-skills`** | When discovering new project management or workflow automation tools. | Discovers and installs appropriate skills from the ecosystem. |
 
 ---
 
