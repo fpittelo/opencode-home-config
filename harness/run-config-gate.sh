@@ -200,4 +200,16 @@ python3 harness/config-validation/check_hostinger_mcp.py . || fail "check_hostin
 # empty; unknown keys are tolerated. Direct checker run: the negative-fixture
 # suite is Tier B (test_check_skill_frontmatter.py).
 python3 harness/config-validation/check_skill_frontmatter.py . || fail "check_skill_frontmatter.py failed"
+# gate 27 skill-scoping allowlists + default-deny skill baseline (#650 AC4,
+# MADR-0044): root and every agent permission.skill carry "*": deny first and
+# "HOSTINGER:*": deny last, zero wildcard allows, zero INTERVALS skill keys;
+# every agent matches the pinned allowlist matrix bidirectionally; allowed
+# skill names resolve to an on-disk skills/<name>/SKILL.md or the pinned
+# non-repo allowlist (grilling, opencode, report) with unknown/unpinned names
+# failing closed; non-executing last-match-wins probes cover the root-only
+# built-in subagents, @coach, the @architect-only OpenRouter skills, the
+# six-agent coach deny, unknown external skills and HOSTINGER:* skills.
+# Direct checker run: the negative-fixture suite is Tier B
+# (test_check_skill_scoping.py).
+python3 harness/config-validation/check_skill_scoping.py . || fail "check_skill_scoping.py failed"
 echo "PASS run-config-gate: all gates green (${REPO_ROOT})"

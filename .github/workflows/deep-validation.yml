@@ -260,6 +260,7 @@ jobs:
             harness/config-validation/test_check_hostinger_mcp.py
             harness/config-validation/test_skill_inventory.py
             harness/config-validation/test_check_skill_frontmatter.py
+            harness/config-validation/test_check_skill_scoping.py
           )
           for suite in "${suites[@]}"; do
             echo "::group::${suite}"
