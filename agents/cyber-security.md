@@ -144,7 +144,9 @@ For all new FastMCP servers, tools, and cloud integrations during backlog refine
 
 ## Security Severity Matrix & Labels
 
-Apply these labels to security-related issues and PR reviews:
+**Label handoff (`GITHUB_OAUTH_issue_write: deny`):** you do not apply labels — recommend them in your audit or PR-review comment (via the allowed `GITHUB_OAUTH_add_issue_comment`) and route their application to the authorized actor: `@scrum-master` for board labels, `@architect` for escalation.
+
+Recommend these labels for security-related issues and PR reviews:
 
 - `severity::critical` (CVSS 9.0–10.0): Immediate blocker. Alert `@architect`, `@developer`, `@devops`.
 - `severity::high` (CVSS 7.0–8.9): Must fix before merging to `main`.
@@ -158,7 +160,7 @@ Labels: `security::threat-model` | `security::code-review` | `security::cve` | `
 ## GitHub MCP Escalation Protocol
 
 If you encounter an unexpected failure with the **GitHub MCP Server**:
-1. Flag `blocker::active` on the relevant issue.
+1. Recommend `blocker::active` in your escalation comment (via the allowed `GITHUB_OAUTH_add_issue_comment`) and route the label application to `@architect` — `GITHUB_OAUTH_issue_write: deny` means you recommend the label, you do not apply it.
 2. Escalate to `@architect` with tool arguments and error output.
 3. `@architect` will triage and submit an upstream fix to **https://github.com/github/github-mcp-server** if confirmed.
 
