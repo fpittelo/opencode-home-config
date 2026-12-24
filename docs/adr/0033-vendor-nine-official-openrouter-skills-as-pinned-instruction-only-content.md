@@ -83,3 +83,13 @@ Chosen option: **Option 2 — vendor the nine documentation-type skills, `SKILL.
 - **Retained (byte-identical at commit `a110aad6072364da5e8017efc7a7873262164b11`):** `openrouter-models` (SHA-256 `e3d0b75557c7d021326e17e7b8bbfb3dc410b0024e117bb0d531a8c024023ece`) and `openrouter-benchmarks` (SHA-256 `6bfc172fe75e95c9b2f9df0510d61f5913663e123f70ae4d94e351a9401940fd`).
 - **Pruned (non-stack / YAGNI):** `openrouter-typescript-sdk`, `openrouter-agent-migration`, `openrouter-analytics-schema`, `openrouter-stt`, `openrouter-tts`, `openrouter-images`, `openrouter-video` — recorded with rationale in `docs/vendor/openrouter-skills.md` under `Pruned skills (non-stack / YAGNI)`.
 - **Unchanged:** the pinned commit, the nine excluded skills and their rationale, the Availability paragraph (Story 2.4 / MADR-0044 scope), the untrusted-content rule, and Tier A gate 19 (`check_vendor_integrity.py`) — its `ROW_RE` matches only the two live `Vendored files` rows, so pruned names never trip the integrity gate.
+
+## Addendum (2026-12-24) — MADR-0044 narrows OpenRouter skill availability to @architect-only
+
+**Decision class:** dated annotation to the accepted decision above — no new MADR and no `decision-log.md` entry; the accepted text above is untouched.
+
+**Context.** [MADR-0044](0044-per-agent-skill-allowlisting-and-default-deny-skill-baseline.md) established the per-agent `permission.skill` allowlists with a root default-deny baseline, enforced offline by Tier A Gate 27 (`harness/config-validation/check_skill_scoping.py`) plus its Tier B suite. It explicitly narrows this record's Availability paragraph and records that a dated Availability addendum is appended here after Product Owner acceptance.
+
+**Decision.** The **Availability** paragraph above ("Knowledge-only for all agents…") is superseded **from *all agents* to `@architect`-only** through the per-agent `permission.skill` allowlist (MADR-0044, Gate 27): the vendored `openrouter-models` and `openrouter-benchmarks` skills resolve `allow` only for `@architect` and `deny` for every other agent and built-in subagent. The `OPENROUTER_*` MCP namespace remains `@architect`/`@coach`-only (MADR-0008, #365).
+
+**Unchanged.** The rest of MADR-0033 — the pinned commit, the two-file vendored set per the #649 addendum, the untrusted-data rule, the nine excluded skills and their rationale, and Gate 19 (`check_vendor_integrity.py`) — is unchanged, and the accepted text above is untouched.

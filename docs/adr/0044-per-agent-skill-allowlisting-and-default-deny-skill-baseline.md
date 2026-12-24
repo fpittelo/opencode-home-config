@@ -1,8 +1,8 @@
 # MADR-0044: Per-agent skill allowlisting and default-deny skill baseline
 
-- **Status:** proposed
+- **Status:** accepted
 - **Date:** 2026-12-24
-- **Deciders:** @architect (author), @developer (implementation, grooming consensus), @cyber-security (MADR-0008 security review — APPROVE, R1–R6 closed), @fpittelo (Product Owner — exact-text acceptance pending in the PR)
+- **Deciders:** @architect (author), @developer (implementation, grooming consensus), @cyber-security (MADR-0008 security review — APPROVE, R1–R6 closed), @fpittelo (Product Owner — exact-text acceptance conveyed 2026-12-24 with the Sprint 72 release approval)
 
 ## Context
 
