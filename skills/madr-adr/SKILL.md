@@ -76,7 +76,7 @@ Chosen option: "<Option name>", because <rationale tying back to the decision dr
 
 ---
 
-## 3. Machine-Checkable Header Schema (for CI lint — STORY-04 #61)
+## 3. Machine-Checkable Header Schema (for CI lint — harness/docs-validation/check_madr.py)
 
 An ADR is **conforming** if and only if ALL of the following hold. A file missing any mandatory field or section is **non-conforming** and must be flagged by lint:
 
