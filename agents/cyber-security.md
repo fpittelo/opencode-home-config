@@ -37,6 +37,10 @@ permission:
   GITHUB_OAUTH_create_branch: deny
   GITHUB_OAUTH_create_repository: deny
   GITHUB_OAUTH_fork_repository: deny
+  # #646 (MADR-0039): deny the formal-review tools for all five OAuth agents;
+  # formal GitHub reviews stay exclusively with @devfpittelo via GITHUB_CODE_REVIEWER.
+  GITHUB_OAUTH_add_comment_to_pending_review: deny
+  GITHUB_OAUTH_pull_request_review_write: deny
   GITHUB_OAUTH_issue_write: deny
   GITHUB_OAUTH_sub_issue_write: deny
   GITHUB_OAUTH_update_issue_status: deny

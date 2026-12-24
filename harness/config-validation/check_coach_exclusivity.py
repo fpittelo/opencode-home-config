@@ -103,11 +103,14 @@ same parsed `mcp` object plus the `github-mcp-servers.json` fixture:
    `GITHUB_*` (last-match-wins order), and no root `GITHUB_*` wildcard can
    re-widen the namespace;
  - since #576 (MADR-0036) the ordered per-agent `GITHUB_OAUTH_<tool>`
-   denies come from ONE shared table (`GITHUB_OAUTH_DENY_TOOLS`, 2 / 11 /
-   13 tools), are required verbatim after `GITHUB_OAUTH_*: allow`, are
+   denies come from ONE shared table (`GITHUB_OAUTH_DENY_TOOLS`, 4 / 13 /
+   16 tools), are required verbatim after `GITHUB_OAUTH_*: allow`, are
    bound by name to the committed v2.4.2-measured tool inventory fixture, and
    representative tool IDs of the remaining GitHub namespaces resolve per
-   agent by last-match-wins over the ordered rules.
+   agent by last-match-wins over the ordered rules. #646 (MADR-0039, #609)
+   denies `add_comment_to_pending_review` and `pull_request_review_write` for
+   all five OAuth agents, preserving formal GitHub reviews exclusively with
+   the independent `@devfpittelo` identity via `GITHUB_CODE_REVIEWER`.
 
 Usage: check_coach_exclusivity.py [REPO_ROOT]
 """
@@ -186,11 +189,14 @@ NAMESPACE_POLICIES = {
     },
 }
 
-# #576 (MADR-0036): the approved ordered GITHUB_OAUTH tool deny table — the
-# single gate-9 SSOT for the per-agent OAuth tool denies (written after the
-# GITHUB_OAUTH_* allow, last-match-wins). Bound by name to the committed
-# v2.4.2-measured tool inventory fixture and the classification table; table
-# shape 2 / 11 / 14.
+# #576 (MADR-0036) / #646 (MADR-0039): the approved ordered GITHUB_OAUTH tool
+# deny table — the single gate-9 SSOT for the per-agent OAuth tool denies
+# (written after the GITHUB_OAUTH_* allow, last-match-wins). Bound by name to
+# the committed v2.4.2-measured tool inventory fixture and the classification
+# table; table shape 4 / 13 / 16. The two formal-review tools
+# (add_comment_to_pending_review, pull_request_review_write) are denied for all
+# five OAuth agents, preserving formal reviews exclusively with the
+# independent @devfpittelo identity via GITHUB_CODE_REVIEWER.
 GITHUB_OAUTH_SCOPED_DENY_TOOLS: tuple[str, ...] = (
     "merge_pull_request",
     "create_pull_request",
@@ -203,11 +209,28 @@ GITHUB_OAUTH_SCOPED_DENY_TOOLS: tuple[str, ...] = (
     "create_branch",
     "create_repository",
     "fork_repository",
+    "add_comment_to_pending_review",
+    "pull_request_review_write",
 )
 GITHUB_OAUTH_DENY_TOOLS: dict[str, tuple[str, ...]] = {
-    "architect.md": ("create_repository", "fork_repository"),
-    "developer.md": ("create_repository", "fork_repository"),
-    "devops.md": ("create_repository", "fork_repository"),
+    "architect.md": (
+        "create_repository",
+        "fork_repository",
+        "add_comment_to_pending_review",
+        "pull_request_review_write",
+    ),
+    "developer.md": (
+        "create_repository",
+        "fork_repository",
+        "add_comment_to_pending_review",
+        "pull_request_review_write",
+    ),
+    "devops.md": (
+        "create_repository",
+        "fork_repository",
+        "add_comment_to_pending_review",
+        "pull_request_review_write",
+    ),
     "scrum-master.md": GITHUB_OAUTH_SCOPED_DENY_TOOLS,
     "cyber-security.md": (
         *GITHUB_OAUTH_SCOPED_DENY_TOOLS,
@@ -404,8 +427,11 @@ GITHUB_RESOLUTION_PROBES = (
     "GITHUB_OAUTH_issue_write",
     "GITHUB_OAUTH_merge_pull_request",
     "GITHUB_OAUTH_add_issue_comment",
+    "GITHUB_OAUTH_add_comment_to_pending_review",
+    "GITHUB_OAUTH_pull_request_review_write",
     "GITHUB_CODE_REVIEWER_issue_read",
     "GITHUB_CODE_REVIEWER_pull_request_review_write",
+    "GITHUB_CODE_REVIEWER_add_comment_to_pending_review",
     "GITHUB_CODE_REVIEWER_issue_write",
 )
 

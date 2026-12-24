@@ -10,13 +10,7 @@
   "unknown_disposition": "deny",
   "tools": {
     "add_comment_to_pending_review": {
-      "allowed_agents": [
-        "architect",
-        "cyber-security",
-        "developer",
-        "devops",
-        "scrum-master"
-      ],
+      "allowed_agents": [],
       "reviewer": "allow"
     },
     "add_issue_comment": {
@@ -315,13 +309,7 @@
       "reviewer": "allow"
     },
     "pull_request_review_write": {
-      "allowed_agents": [
-        "architect",
-        "cyber-security",
-        "developer",
-        "devops",
-        "scrum-master"
-      ],
+      "allowed_agents": [],
       "reviewer": "allow"
     },
     "push_files": {
