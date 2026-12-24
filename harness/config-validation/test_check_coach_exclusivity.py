@@ -131,19 +131,29 @@ NAMESPACE_CASES = {
     ),
 }
 
-# #576 (MADR-0036) / #592 (MADR-0038): ordered GITHUB_OAUTH tool deny table (2 / 11 / 14).
+# #576 (MADR-0036) / #592 (MADR-0038) / #646 (MADR-0039): ordered GITHUB_OAUTH
+# tool deny table (4 / 13 / 16). The two formal-review tools
+# (add_comment_to_pending_review, pull_request_review_write) are denied for all
+# five OAuth agents, preserving formal reviews exclusively with @devfpittelo
+# through GITHUB_CODE_REVIEWER.
 GITHUB_OAUTH_DENY_TOOLS = {
     "architect": (
         "create_repository",
         "fork_repository",
+        "add_comment_to_pending_review",
+        "pull_request_review_write",
     ),
     "developer": (
         "create_repository",
         "fork_repository",
+        "add_comment_to_pending_review",
+        "pull_request_review_write",
     ),
     "devops": (
         "create_repository",
         "fork_repository",
+        "add_comment_to_pending_review",
+        "pull_request_review_write",
     ),
     "scrum-master": (
         "merge_pull_request",
@@ -157,6 +167,8 @@ GITHUB_OAUTH_DENY_TOOLS = {
         "create_branch",
         "create_repository",
         "fork_repository",
+        "add_comment_to_pending_review",
+        "pull_request_review_write",
     ),
     "cyber-security": (
         "merge_pull_request",
@@ -170,6 +182,8 @@ GITHUB_OAUTH_DENY_TOOLS = {
         "create_branch",
         "create_repository",
         "fork_repository",
+        "add_comment_to_pending_review",
+        "pull_request_review_write",
         "issue_write",
         "sub_issue_write",
         "update_issue_status",
@@ -1928,7 +1942,7 @@ class GitHubOAuthServerPinTests(GateTestCase):
 class GitHubOAuthToolDenyTests(GateTestCase):
     """#576 (MADR-0036): ordered per-agent GITHUB_OAUTH tool denies + resolution.
 
-    The approved deny table (2 / 11 / 14) is one gate-9 SSOT bound by name to
+    The approved deny table (4 / 13 / 16) is one gate-9 SSOT bound by name to
     the v2.4.2-measured inventory and classification table; every deny must be written after the
     GITHUB_OAUTH_* allow (last-match-wins), and the gate resolves
     representative tool IDs of the remaining GitHub namespaces per agent.
@@ -1948,17 +1962,40 @@ class GitHubOAuthToolDenyTests(GateTestCase):
                     rebuilt[deny] = "deny"
         return rebuilt
 
-    def test_deny_table_shape_is_2_11_14(self) -> None:
-        self.assertEqual(len(GITHUB_OAUTH_DENY_TOOLS["architect"]), 2)
-        self.assertEqual(len(GITHUB_OAUTH_DENY_TOOLS["developer"]), 2)
-        self.assertEqual(len(GITHUB_OAUTH_DENY_TOOLS["devops"]), 2)
-        self.assertEqual(len(GITHUB_OAUTH_DENY_TOOLS["scrum-master"]), 11)
-        self.assertEqual(len(GITHUB_OAUTH_DENY_TOOLS["cyber-security"]), 14)
+    def test_deny_table_shape_is_4_13_16(self) -> None:
+        self.assertEqual(len(GITHUB_OAUTH_DENY_TOOLS["architect"]), 4)
+        self.assertEqual(len(GITHUB_OAUTH_DENY_TOOLS["developer"]), 4)
+        self.assertEqual(len(GITHUB_OAUTH_DENY_TOOLS["devops"]), 4)
+        self.assertEqual(len(GITHUB_OAUTH_DENY_TOOLS["scrum-master"]), 13)
+        self.assertEqual(len(GITHUB_OAUTH_DENY_TOOLS["cyber-security"]), 16)
         self.assertEqual(
             GITHUB_OAUTH_DENY_TOOLS["cyber-security"],
             GITHUB_OAUTH_DENY_TOOLS["scrum-master"]
             + ("issue_write", "sub_issue_write", "update_issue_status"),
         )
+
+    def test_madr_0039_formal_review_deny_omission_fails(self) -> None:
+        """#646 (MADR-0039): omitting either formal-review deny on any OAuth agent fails Gate 9."""
+        formal_review_tools = (
+            "add_comment_to_pending_review",
+            "pull_request_review_write",
+        )
+        for agent, keys in GITHUB_OAUTH_DENY_KEYS.items():
+            for tool in formal_review_tools:
+                key = f"GITHUB_OAUTH_{tool}"
+                with self.subTest(agent=agent, omitted=key):
+                    denies = tuple(k for k in keys if k != key)
+                    proc = run_checker(
+                        build_repo(
+                            valid_permission(),
+                            {agent: self.rules_with_inserted_denies(agent, denies)},
+                        )
+                    )
+                    self.assert_gate_fails(
+                        proc,
+                        f"{agent}.md",
+                        f"missing required tool-level deny '{key}'",
+                    )
 
     def test_each_missing_deny_fails(self) -> None:
         for agent, keys in GITHUB_OAUTH_DENY_KEYS.items():
