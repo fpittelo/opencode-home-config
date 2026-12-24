@@ -192,4 +192,12 @@ python3 harness/config-validation/check_github_mcp_installer.py . || fail "check
 # Direct checker run: the negative-fixture suite is Tier B
 # (test_check_hostinger_mcp.py).
 python3 harness/config-validation/check_hostinger_mcp.py . || fail "check_hostinger_mcp.py failed"
+# gate 26 skill YAML front-matter validity (#642 AC2-AC3): every on-disk
+# skills/*/SKILL.md opens with a --- delimited YAML mapping (duplicate keys
+# rejected) carrying a mandatory non-empty name exactly equal to the parent
+# skill directory and a non-empty, non-whitespace description. Scope is
+# derived dynamically from disk and fails closed when skills/ is missing or
+# empty; unknown keys are tolerated. Direct checker run: the negative-fixture
+# suite is Tier B (test_check_skill_frontmatter.py).
+python3 harness/config-validation/check_skill_frontmatter.py . || fail "check_skill_frontmatter.py failed"
 echo "PASS run-config-gate: all gates green (${REPO_ROOT})"
