@@ -19,10 +19,13 @@ Always initialize and manage Python MCP projects using `uv`:
 uv init <service>-mcp
 cd <service>-mcp
 
-# 2. Add dependencies
-uv add "mcp[cli]" pydantic httpx pytest pytest-asyncio pytest-cov ruff black isort mypy
+# 2. Add runtime dependencies
+uv add "mcp[cli]" pydantic httpx
 
-# 3. Initialize Git repository
+# 3. Add dev dependencies (installed by the gate, excluded by uv sync --no-dev)
+uv add --dev pytest pytest-asyncio pytest-cov ruff black isort mypy
+
+# 4. Initialize Git repository
 git init
 ```
 
@@ -177,11 +180,14 @@ def review_code_prompt(code_snippet: str) -> str:
 
 ### Lifespan Resource Management (Databases & HTTP Clients)
 ```python
+from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+
 import httpx
+from mcp.server.fastmcp import FastMCP
 
 @asynccontextmanager
-async def app_lifespan():
+async def app_lifespan(server: FastMCP) -> AsyncIterator[dict[str, httpx.AsyncClient]]:
     async with httpx.AsyncClient(timeout=30.0) as client:
         yield {"http_client": client}
 
@@ -228,7 +234,7 @@ COPY --from=builder --chown=appuser:appgroup /app/src /app/src
 USER appuser
 
 HEALTHCHECK --interval=30s --timeout=5s --start-period=5s --retries=3 \
-  CMD python -c "import socket; sys.exit(0)"
+  CMD ["python", "-c", "import service_mcp.server"]
 
 ENTRYPOINT ["python", "-m", "service_mcp.server"]
 ```
