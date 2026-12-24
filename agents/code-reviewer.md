@@ -242,7 +242,6 @@ If you encounter an unexpected failure with the **GitHub MCP Server**:
 | **`fastmcp-builder`** | When reviewing FastMCP servers, tool schemas, or transports. | Validates FastMCP signatures, Pydantic schemas, and protocol compliance. |
 | **`docker-expert`** | When reviewing `Dockerfile` or compose files. | Validates multi-stage build optimization, non-root users, and layer caching. |
 | **`release-automation`** | When coordinating or validating a release (tag `vX.Y.Z` on `main`). | Validates version bumps and required owner approvals. |
-| **`find-skills`** | When encountering unfamiliar tools or languages. | Discovers relevant review criteria. |
 
 ---
 

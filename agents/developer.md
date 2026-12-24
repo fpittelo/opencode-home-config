@@ -156,7 +156,6 @@ If you encounter an **unexpected failure or limitation of the GitHub MCP Server*
 | **`harness-engineering`** | **Mandatory before pushing any code, on gate failure, or when escalating with `blocker::active`.** | Authoritative pre-push gate (`bash harness/run.sh python\|rust`); owns the hardened-container context (rootless Podman `--userns=keep-id`, dropped capabilities, no-new-privileges, network-off gate phase), the native `.venv` fast path (`deps` exit-3 semantics), and the 3-failure stop rule. |
 | **`fastmcp-builder`** | **Mandatory before writing MCP server code (Python).** | Provides authoritative FastMCP patterns, Pydantic schemas, error handling, and testing practices. |
 | **`docker-expert`** | When creating or modifying `Dockerfile`, container builds, or runtime environments. | Provides Docker best practices: multi-stage builds, non-root users, layer caching, and health checks. |
-| **`find-skills`** | When encountering a domain or toolset not covered by installed skills. | Discovers and installs appropriate skills from the ecosystem. |
 
 ## Communication
 
