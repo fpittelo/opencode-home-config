@@ -124,21 +124,7 @@ Execute this sequential flow; `github-scrum-board` §2/§4 is canonical for boar
 
 8. **Cleanup & handoff:** only after the squash merge is confirmed and local `main` is synced (`git checkout main && git pull --ff-only origin main`), delete the branch with `git branch -D <exact-branch>` (`-d` fails post-squash because ancestry differs). **Leave the issue at `status::review`** — never set `status::done`; `@scrum-master` alone verifies the five DoD criteria, posts the closing summary, and closes (canonical table: `github-scrum-board` §2).
 
-**CI triage:** For CI triage, use only `gh run list`, `gh run view`, and `gh run watch`; `gh api *`, `gh workflow *`, `gh run cancel*`, and `gh run rerun*` are denied by the root policy. Keep reads bounded with explicit fields, `--limit`, and a jq projection that retains run identity, workflow, status/conclusion, and failing-job/step evidence; `gh run view`/`watch` do not support fine-grained PATs (no `checks:read` permission). Sanitized logs never alone prove zero warnings or exact-SHA Deep Validation.
-
-```bash
-gh run list --repo <owner>/<repo> --limit <N> \
-  --json databaseId,workflowName,status,conclusion,headSha,displayTitle \
-  --jq '.[] | "\(.databaseId)\t\(.workflowName)\t\(.status)/\(.conclusion)\t\(.headSha)\t\(.displayTitle)"'
-
-gh run view <run-id> --repo <owner>/<repo> \
-  --json databaseId,workflowName,headSha,status,conclusion,jobs \
-  --jq '{id:.databaseId,workflow:.workflowName,sha:.headSha,status:.status,conclusion:.conclusion,jobs:[.jobs[]|{name:.name,status:.status,conclusion:.conclusion,failedSteps:[.steps[]|select(.conclusion=="failure")|{name:.name,conclusion:.conclusion}]}]}'
-
-gh run watch <run-id> --repo <owner>/<repo> --interval <seconds> --exit-status
-```
-
-Use `watch` only to await completion of the identified run, then confirm status/conclusion and failing-job/step evidence with the bounded `gh run view` projection.
+**CI triage:** use only the read-only `gh run list`, `gh run view`, and `gh run watch` commands; `gh api *`, `gh workflow *`, `gh run cancel*`, and `gh run rerun*` are denied by the root policy. Bounded recipes and evidence rules: **see `github-scrum-board` §5 — SSOT.**
 
 ## GitHub MCP Escalation Protocol
 
@@ -153,12 +139,12 @@ If you encounter an **unexpected failure or limitation of the GitHub MCP Server*
 
 | Skill | When to Activate | How It Helps |
 | :--- | :--- | :--- |
-| **`home-governance`** | **Mandatory on session start / feature onboarding.** | Establishes trunk+tag Git lifecycle (MADR-0017), pre-flight quality gates, TDD mandates, and Definition of Done. |
-| **`github-scrum-board`** | **During issue delivery, board transitions, and PR hygiene.** | Provides the canonical board state machine, PR hygiene rules, and MCP write-verification pattern (`§2`, `§4`, `§5`). |
-| **`test-driven-development`** | **Mandatory before implementing any feature or bugfix.** | Enforces TDD workflow: red → green → refactor. Ensures zero warnings and pristine test suites. |
-| **`harness-engineering`** | **Mandatory before pushing any code, on gate failure, or when escalating with `blocker::active`.** | Authoritative pre-push gate (`bash harness/run.sh python\|rust`); owns the hardened-container context (rootless Podman `--userns=keep-id`, dropped capabilities, no-new-privileges, network-off gate phase), the native `.venv` fast path (`deps` exit-3 semantics), and the 3-failure stop rule. |
-| **`fastmcp-builder`** | **Mandatory before writing MCP server code (Python).** | Provides authoritative FastMCP patterns, Pydantic schemas, error handling, and testing practices. |
-| **`docker-expert`** | When creating or modifying `Dockerfile`, container builds, or runtime environments. | Provides Docker best practices: multi-stage builds, non-root users, layer caching, and health checks. |
+| **`home-governance`** | When consulting or updating governance policy (DoD, trunk+tag lifecycle, quality gates, security baseline, ArchiMate). | Establishes trunk+tag Git lifecycle (MADR-0017), pre-flight quality gates, TDD mandates, and Definition of Done. |
+| **`github-scrum-board`** | When managing sprint markers, board transitions, PR hygiene, issue templates, DoD closeout, or MCP write fallback. | Provides the canonical board state machine, PR hygiene rules, and MCP write-verification pattern (`§2`, `§4`, `§5`). |
+| **`test-driven-development`** | When implementing or reviewing code features or bugfixes. | Enforces TDD workflow: red → green → refactor. Ensures zero warnings and pristine test suites. |
+| **`harness-engineering`** | When running or troubleshooting a failing pre-push harness/CI gate or escalating `blocker::active`. | Authoritative pre-push gate (`bash harness/run.sh python\|rust`); owns the hardened-container context (rootless Podman `--userns=keep-id`, dropped capabilities, no-new-privileges, network-off gate phase), the native `.venv` fast path (`deps` exit-3 semantics), and the 3-failure stop rule. |
+| **`fastmcp-builder`** | Strictly when authoring, modifying, or reviewing FastMCP server code (Python). | Provides authoritative FastMCP patterns, Pydantic schemas, error handling, and testing practices. |
+| **`docker-expert`** | Strictly when authoring, modifying, or reviewing `Dockerfile`, container builds, or runtime environments. | Provides Docker best practices: multi-stage builds, non-root users, layer caching, and health checks. |
 
 ## Communication
 
