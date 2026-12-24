@@ -1,8 +1,13 @@
+---
+name: madr-adr
+description: "Authoritative specification for MADR (Markdown Any Decision Records) in HOME repositories: when to record an ADR, template, machine-checkable header schema, creation workflow, and status lifecycle."
+---
+
 # Skill: madr-adr — MADR Decision Records
 
-Authoritative specification for **MADR** (Markdown Anybody Decision Records) in HOME repositories. Every architectural spike or technology introduction MUST be recorded as a numbered MADR under `docs/adr/` and indexed in `docs/adr/README.md` (the single MADR index).
+Authoritative specification for **MADR** (Markdown Any Decision Records) in HOME repositories. Every architectural spike or technology introduction MUST be recorded as a numbered MADR under `docs/adr/` and indexed in `docs/adr/README.md` (the single MADR index).
 
-**Mandated for:** `@architect` (creation, acceptance, indexing). Lint enforcement is owned by STORY-04 (#61).
+**Mandated for:** `@architect` (creation, acceptance, indexing). Lint enforcement is owned by `harness/docs-validation/check_madr.py`.
 
 ---
 
