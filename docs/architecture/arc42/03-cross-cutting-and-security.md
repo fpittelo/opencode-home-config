@@ -112,7 +112,7 @@ The HOME SCRUM Team is a single PO (@fpittelo) leading AI agents. Every collabor
 #### PO Gate Inventory (closed list — everything else is autonomous)
 
 - **(a) Release approvals** — **one explicit approval per release before tagging `vX.Y.Z` on `main`** (MADR-0017; codifies the former "please, full promotion" practice — the approval now gates the tag, not promotion PRs).
-- **(b) Release publication.**
+- **(b) Release publication** — **agent-executable by `@devops` via native `gh release create` under Gate (a)'s single PO approval** (MADR-0016 goal, MADR-0020 mechanism); standing manual PO UI publication is not required in the normal flow (UI fallback and release deletion remain PO-only per #352).
 - **(c) Milestone lifecycle** — **retired by MADR-0013**: sprint markers are agent-managed and milestones are historical records; no PO action remains for sprint bookkeeping.
 - **(d) Ask-tier bash checkpoints** (MADR-0004).
 - **(e) Reviewer access on new private repos:** grant `@devfpittelo` read access (or make public) at creation time — the SoD reviewer otherwise gets 404 (Sprint 10 finding).
