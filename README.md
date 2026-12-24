@@ -42,7 +42,7 @@ opencode-home-config/
 │   ├── probes/               # Operator-run probes (never wired into CI)
 │   ├── run.sh
 │   └── run-config-gate.sh
-├── skills/                   # Personal Skills (23)
+├── skills/                   # Personal Skills (16)
 │   ├── arc42-documentation/
 │   ├── coach/
 │   ├── docker-expert/
@@ -54,15 +54,8 @@ opencode-home-config/
 │   ├── home-governance/
 │   ├── madr-adr/
 │   ├── mermaid-diagrams/
-│   ├── openrouter-agent-migration/
-│   ├── openrouter-analytics-schema/
 │   ├── openrouter-benchmarks/
-│   ├── openrouter-images/
 │   ├── openrouter-models/
-│   ├── openrouter-stt/
-│   ├── openrouter-tts/
-│   ├── openrouter-typescript-sdk/
-│   ├── openrouter-video/
 │   ├── opentofu-iac/
 │   ├── release-automation/
 │   └── test-driven-development/
@@ -70,7 +63,7 @@ opencode-home-config/
     └── test_standard_install.py
 ```
 
-**Vendored skills:** the nine `openrouter-*` skills are byte-identical, instruction-only copies of [`OpenRouterTeam/skills`](https://github.com/OpenRouterTeam/skills) pinned at commit `a110aad6072364da5e8017efc7a7873262164b11` (2026-12-08) — provenance, per-file SHA-256 and the bump procedure live in [docs/vendor/openrouter-skills.md](docs/vendor/openrouter-skills.md).
+**Vendored skills:** the two `openrouter-*` skills are byte-identical, instruction-only copies of [`OpenRouterTeam/skills`](https://github.com/OpenRouterTeam/skills) pinned at commit `a110aad6072364da5e8017efc7a7873262164b11` (2026-12-08) — provenance, per-file SHA-256 and the bump procedure live in [docs/vendor/openrouter-skills.md](docs/vendor/openrouter-skills.md).
 
 ## Installation
 

@@ -1,6 +1,6 @@
 # Vendored skills — OpenRouter (official)
 
-Provenance and integrity record for the nine `openrouter-*` skills vendored into this repository (#502). This manifest is the SSOT for the vendored set; the Tier A gate `harness/config-validation/check_vendor_integrity.py` fails when a listed file's SHA-256 differs or when an unmanifested `skills/openrouter-*` directory exists.
+Provenance and integrity record for the two `openrouter-*` skills vendored into this repository (#502; pruned to two by the MADR-0033 2026-12-24 addendum, #649). This manifest is the SSOT for the vendored set; the Tier A gate `harness/config-validation/check_vendor_integrity.py` fails when a listed file's SHA-256 differs or when an unmanifested `skills/openrouter-*` directory exists.
 
 ## Upstream
 
@@ -11,23 +11,30 @@ Provenance and integrity record for the nine `openrouter-*` skills vendored into
 
 ## Selection rule
 
-Vendor **only** `skills/<name>/SKILL.md` for the nine documentation-type skills below — one file each, nine files total, byte-identical to the pinned commit. Nothing else from upstream is vendored: no `scripts/`, `sample/`, `agents/`, `references/`, `package.json`, `package-lock.json`, `bun.lock`, upstream `README.md`, or `metadata.json`. Instruction-only vendoring keeps the skills inert data: they grant knowledge, no MCP servers, tools, permissions or credentials, and they contain zero relative links (gate 5/7 clean).
+Vendor **only** `skills/<name>/SKILL.md` for the two documentation-type skills retained below — one file each, two files total, byte-identical to the pinned commit. Nothing else from upstream is vendored: no `scripts/`, `sample/`, `agents/`, `references/`, `package.json`, `package-lock.json`, `bun.lock`, upstream `README.md`, or `metadata.json`. Instruction-only vendoring keeps the skills inert data: they grant knowledge, no MCP servers, tools, permissions or credentials, and they contain zero relative links (gate 5/7 clean).
 
-Selected because they are pure API/reference documentation: model and pricing lookup, benchmark lookup, TypeScript SDK reference, SDK migration guide, speech-to-text, text-to-speech, video, image generation, and the analytics schema reference.
+Selected because they are pure API/reference documentation: model and pricing lookup and benchmark lookup.
 
 ## Vendored files
 
 | File | SHA-256 |
 | :--- | :--- |
-| `skills/openrouter-agent-migration/SKILL.md` | `755575267297f071c6f2849dc7c4365281f1abbbc4cf941cc2a7c14f03d81f23` |
-| `skills/openrouter-analytics-schema/SKILL.md` | `5f19ae5b4c5c8457b4d2fd6e009f056a84b017b7567d2c5a46795e60005e217a` |
 | `skills/openrouter-benchmarks/SKILL.md` | `6bfc172fe75e95c9b2f9df0510d61f5913663e123f70ae4d94e351a9401940fd` |
-| `skills/openrouter-images/SKILL.md` | `cc1964ca7a944bd5b560428544b839e79e437167e460113a8a0121ac449e907d` |
 | `skills/openrouter-models/SKILL.md` | `e3d0b75557c7d021326e17e7b8bbfb3dc410b0024e117bb0d531a8c024023ece` |
-| `skills/openrouter-stt/SKILL.md` | `753842c8f017ee01e4afde843b55f1499cefc9a0f81aeaca4e68925726777fd4` |
-| `skills/openrouter-tts/SKILL.md` | `ddfdc0be19d7684c76482540f349f2dff6d04566c4cdf158619af48387208927` |
-| `skills/openrouter-typescript-sdk/SKILL.md` | `a37f891099855312ad941fc722ad2ccdf515c0bf4fdf773cd8b13a520f68b1d7` |
-| `skills/openrouter-video/SKILL.md` | `5acb20a0eb0eadac5bdf7de46854631d4db872eef1452aad791b864b086663a8` |
+
+## Pruned skills (non-stack / YAGNI)
+
+Seven vendored skills outside HOME's Rust + Python portfolio were removed by the MADR-0033 2026-12-24 addendum (#649). They remain available upstream at the pinned commit.
+
+| Skill | Rationale |
+| :--- | :--- |
+| `openrouter-agent-migration` | SDK migration guide — outside HOME's Rust + Python stack. |
+| `openrouter-analytics-schema` | Analytics schema reference — outside HOME's Rust + Python stack. |
+| `openrouter-images` | Image-generation API reference — outside HOME's Rust + Python stack. |
+| `openrouter-stt` | Speech-to-text API reference — outside HOME's Rust + Python stack. |
+| `openrouter-tts` | Text-to-speech API reference — outside HOME's Rust + Python stack. |
+| `openrouter-typescript-sdk` | TypeScript SDK reference — outside HOME's Rust + Python stack. |
+| `openrouter-video` | Video-generation API reference — outside HOME's Rust + Python stack. |
 
 ## Verification method
 
