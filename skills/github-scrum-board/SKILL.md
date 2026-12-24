@@ -74,7 +74,7 @@ When selecting the next issue, `@scrum-master` dispatches **the first open `stat
 
 ### Asynchronous DV & WIP=1 (MADR-0028, executable form)
 
-- **WIP=1:** at most **one** issue is `status::in-progress` at any time.
+- **WIP=1:** at most **one** issue is `status::in-progress` **per sprint** (sprint marker issue) at any time; a blocked sprint child (`status::in-progress` + `blocker::active`) may coexist with **one** PO-approved non-member prerequisite in `status::in-progress` under the strict eligibility (a)–(f) of **MADR-0045** — the sprint's WIP=1 slot remains with the blocked child and the exception never authorizes a release-gate bypass, production change, or cutover.
 - **Async verification:** DoD verification of Deep Validation reads the durable deletion-evident `deep-validation` commit status on the merge commit; closeout does **not** wait for a fresh DV run.
 - **Next dispatch while pending:** the next `status::ready` issue **may** dispatch while a merged predecessor still awaits asynchronous DV, **provided trunk DV is not red** (the predecessor remains `status::review`).
 - **Red trunk DV:** a red `deep-validation` status on trunk **pauses all new dispatches (fail-closed)** until green.

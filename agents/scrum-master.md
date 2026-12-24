@@ -181,7 +181,7 @@ Every transition is an explicit, auditable labeled state — **no transition may
 Given a story missing any DoR element, when you groom the board, the story is **NOT** promoted to `status::ready` (it stays at `status::backlog`); post a DoR-gap comment listing the missing elements instead.
 
 ### Sequential Execution Rule (WIP Limit = 1)
-Exactly **one** `status::in-progress` story per sprint (sprint marker issue) at any time — this preserves the issue-by-issue autonomous loop. A merged issue awaiting asynchronous Deep Validation remains `status::review` (not `status::in-progress`): the next ready child may dispatch while the predecessor awaits DV **only if trunk DV is not red**; a red trunk DV pauses all new dispatches until green (MADR-0028).
+Exactly **one** `status::in-progress` story per sprint (sprint marker issue) at any time — this preserves the issue-by-issue autonomous loop. A merged issue awaiting asynchronous Deep Validation remains `status::review` (not `status::in-progress`): the next ready child may dispatch while the predecessor awaits DV **only if trunk DV is not red**; a red trunk DV pauses all new dispatches until green (MADR-0028). **Blocked-prerequisite exception (MADR-0045):** a blocked sprint child (`status::in-progress` + `blocker::active`) may coexist with one PO-approved, non-member prerequisite strictly required to unblock it — eligibility and recording rules: `github-scrum-board` §2; the sprint's WIP=1 slot remains with the blocked child.
 
 ---
 
