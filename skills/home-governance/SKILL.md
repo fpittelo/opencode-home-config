@@ -1,6 +1,6 @@
 ---
 name: home-governance
-description: "Mandatory HOME context, portfolio domains, Swiss privacy rules, ArchiMate 3.x metamodel, trunk+tag Git lifecycle, zero-warning quality gates, and SCRUM delivery governance for all @fpittelo personal projects."
+description: "HOME context, portfolio domains, Swiss privacy rules, ArchiMate 3.x metamodel, trunk+tag Git lifecycle, zero-warning quality gates, and SCRUM delivery governance for all @fpittelo personal projects."
 ---
 
 # HOME Governance, Architecture & Delivery Standards

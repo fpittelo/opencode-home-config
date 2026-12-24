@@ -174,10 +174,10 @@ If you encounter an unexpected failure with the **GitHub MCP Server**:
 
 | Skill | When to Activate | How It Helps |
 | :--- | :--- | :--- |
-| **`home-governance`** | **Mandatory on security threat modeling and reviews.** | Enforces zero-tolerance quality gates and secure architecture standards. |
-| **`fastmcp-builder`** | When reviewing MCP server security, schemas, and transports. | Provides FastMCP security patterns: input sanitization, boundary protection, and error redaction. |
-| **`docker-expert`** | When reviewing Docker container hardening and base images. | Provides container security practices: non-root users, minimal images, and multi-stage builds. |
-| **`test-driven-development`** | When designing security regression tests (malformed inputs, auth failures). | Ensures automated tests verify security assertions. |
+| **`home-governance`** | When consulting or updating governance policy (DoD, trunk+tag lifecycle, quality gates, security baseline, ArchiMate). | Enforces zero-tolerance quality gates and secure architecture standards. |
+| **`fastmcp-builder`** | Strictly when authoring, modifying, or reviewing FastMCP server security, schemas, and transports. | Provides FastMCP security patterns: input sanitization, boundary protection, and error redaction. |
+| **`docker-expert`** | Strictly when authoring, modifying, or reviewing Docker container hardening and base images. | Provides container security practices: non-root users, minimal images, and multi-stage builds. |
+| **`test-driven-development`** | When implementing or reviewing code features or bugfixes, including security regression tests (malformed inputs, auth failures). | Ensures automated tests verify security assertions. |
 
 ---
 

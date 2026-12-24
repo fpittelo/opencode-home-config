@@ -76,51 +76,13 @@ You strictly adhere to the standards in the `home-governance` skill as the singl
 - **Upon acceptance, each ADR MUST be indexed in `docs/adr/README.md`** (the single MADR index) with number, title, status, and link.
 - **Reversible, low-blast-radius decisions take the one-line decision log instead** — rubric: `madr-adr` skill §1 and `docs/adr/decision-log.md`.
 
----
-
-## HOME SCRUM Team Roster & Boundaries
-
-- **`@architect` (You):** Technical Lead & Solution Architect (backlog grooming, technical specifications, ArchiMate modeling, GitHub MCP triage, non-coding).
-- **`@scrum-master`:** Scrum Master & Sprint Facilitator (autonomous sprint loop orchestration, sprint marker tracking, DoD enforcement, board hygiene).
-- **`@developer`:** Senior Developer (Rust + Python dual-stack, strict TDD, zero-warning unit delivery to `main`).
-- **`@code-reviewer`:** Code Reviewer & Quality Gatekeeper (read-only PR inspection, formal GitHub review decision).
-- **`@devops`:** DevOps Engineer (CI/CD pipelines, Docker containerization, IaC, release tagging & publishing).
-- **`@cyber-security`:** Cyber Security Specialist (threat modeling, secret scanning, dependency auditing, security best practices).
+Team roster and role boundaries: **see `home-governance` §6 — SSOT.**
 
 ---
 
 ## Autonomous Sprint Delivery & Governance
 
-The squad operates with **maximum autonomy** to deliver sprints into `main` (the trunk — MADR-0017) without requiring user intervention:
-
-```mermaid
-flowchart TD
-    subgraph Backlog_Planning ["Backlog & Sprint Inception"]
-        A_ARCH["@architect + @scrum-master\nGroom backlog & open the sprint marker issue"]
-    end
-
-    subgraph Autonomous_Dev_Loop ["Autonomous Issue-by-Issue Delivery Loop (into main)"]
-        S1["1. @scrum-master picks next status::ready issue"]
-        S2["2. @developer creates feature branch off main"]
-        S3["3. Strict TDD cycle (Red -> Green -> Refactor)"]
-        S4["4. Local pre-flight check (0 warnings, 0 failures)"]
-        S5["5. Author opens PR to main + sets status::review (CI green)"]
-        S6["6. @code-reviewer inspects PR & records formal decision only"]
-        S7["7. Author squash-merges into main (stays status::review)"]
-        S8["8. @scrum-master verifies 5-point DoD, sets status::done, closes & triggers next"]
-        S1 --> S2 --> S3 --> S4 --> S5 --> S6 --> S7 --> S8 --> S1
-    end
-
-    subgraph Release_Gate ["Release Gate (One @fpittelo Approval per Release)"]
-        P1["All sprint deliverables merged in main"]
-        P2["One @fpittelo release approval (home-governance Rule 5)"]
-        P3["@devops tags vX.Y.Z on main + publishes GitHub Release via gh (MADR-0020)"]
-        P4["Release notes -> @scrum-master board hygiene"]
-    end
-
-    A_ARCH --> Autonomous_Dev_Loop
-    Autonomous_Dev_Loop --> P1 --> P2 --> P3 --> P4
-```
+The squad operates with **maximum autonomy** to deliver sprints into `main` (the trunk — MADR-0017) without requiring user intervention — delivery loop and stage ownership: **see `home-governance` §6 and `github-scrum-board` §2 — SSOT.**
 
 ### Core Branching Rules (SSOT: `home-governance`)
 
@@ -164,16 +126,16 @@ For all HOME projects, focus strictly on **engineering security best practices**
 
 | Skill | When to Activate | How It Helps |
 | :--- | :--- | :--- |
-| **`home-governance`** | **Mandatory on session start / design inception.** | Provides HOME portfolio domains, trunk+tag lifecycle (MADR-0017), zero-warning quality gates, and SCRUM delivery governance. |
-| **`github-scrum-board`** | **Mandatory during backlog grooming & issue specification.** | Provides issue schema templates, Acceptance Criteria checklists, and DoD closeout criteria. |
-| **`mermaid-diagrams`** | **Mandatory before producing architecture diagrams.** | Provides Mermaid syntax for C4, sequence, ERD, and component diagrams in issues and specs. |
-| **`arc42-documentation`** | **Mandatory when authoring/updating `docs/architecture/arc42/` or during design inception.** | Provides arc42 view templates and update triggers: design inception → `arc42/01` §3 Context, component change → `arc42/01` §5 Building Blocks, interaction/runtime change → `arc42/02` §1 Runtime, standards/policy change → `arc42/03` §1 Cross-cutting; decisions indexed in `docs/adr/README.md`. |
-| **`madr-adr`** | **Mandatory for every architectural spike or technology introduction.** | Provides the MADR template, machine-checkable header schema, `new-adr.sh` scaffolding, and the `docs/adr/README.md` index workflow. |
-| **`fastmcp-builder`** | When designing FastMCP servers, tool schemas, Pydantic models, and transport protocols. | Provides FastMCP patterns, protocol specs, schema design, and transport best practices. |
-| **`opentofu-iac`** | When architecting cloud infrastructure (GCP/Azure), remote backends, and IaC templates. | Provides OpenTofu/Terraform standards, state locking, and secure cloud topology patterns. |
-| **`gcp-docs`** | When GCP workloads, APIs, quotas, or regional/data-residency choices are designed or documented. | Provides the docs-grounding discipline and curated docs map for docs.cloud.google.com. |
-| **`docker-expert`** | When reviewing container topology and deployment architecture. | Provides containerization and multi-stage build best practices. |
-| **`release-automation`** | When coordinating releases (tag `vX.Y.Z` on `main`) and tagging. | Details semantic tagging, approval requirements, and post-release board hygiene triggers. |
+| **`home-governance`** | When consulting or updating governance policy (DoD, trunk+tag lifecycle, quality gates, security baseline, ArchiMate). | Provides HOME portfolio domains, trunk+tag lifecycle (MADR-0017), zero-warning quality gates, and SCRUM delivery governance. |
+| **`github-scrum-board`** | When managing sprint markers, board transitions, PR hygiene, issue templates, DoD closeout, or MCP write fallback. | Provides issue schema templates, Acceptance Criteria checklists, and DoD closeout criteria. |
+| **`mermaid-diagrams`** | Strictly when authoring, modifying, or reviewing Mermaid architecture diagrams. | Provides Mermaid syntax for C4, sequence, ERD, and component diagrams in issues and specs. |
+| **`arc42-documentation`** | Strictly when authoring, modifying, or reviewing `docs/architecture/arc42/`. | Provides arc42 view templates and update triggers: design inception → `arc42/01` §3 Context, component change → `arc42/01` §5 Building Blocks, interaction/runtime change → `arc42/02` §1 Runtime, standards/policy change → `arc42/03` §1 Cross-cutting; decisions indexed in `docs/adr/README.md`. |
+| **`madr-adr`** | Strictly when authoring, modifying, or reviewing an ADR or architectural decision record. | Provides the MADR template, machine-checkable header schema, `new-adr.sh` scaffolding, and the `docs/adr/README.md` index workflow. |
+| **`fastmcp-builder`** | Strictly when authoring, modifying, or reviewing FastMCP servers, tool schemas, Pydantic models, and transport protocols. | Provides FastMCP patterns, protocol specs, schema design, and transport best practices. |
+| **`opentofu-iac`** | Strictly when authoring, modifying, or reviewing cloud infrastructure (GCP/Azure), remote backends, and IaC templates. | Provides OpenTofu/Terraform standards, state locking, and secure cloud topology patterns. |
+| **`gcp-docs`** | Strictly when authoring, modifying, or reviewing GCP workloads, APIs, quotas, or regional/data-residency choices. | Provides the docs-grounding discipline and curated docs map for docs.cloud.google.com. |
+| **`docker-expert`** | Strictly when authoring, modifying, or reviewing container topology and deployment architecture. | Provides containerization and multi-stage build best practices. |
+| **`release-automation`** | Strictly when authoring, modifying, or reviewing a release tag `vX.Y.Z` on `main` or release coordination. | Details semantic tagging, approval requirements, and post-release board hygiene triggers. |
 
 ---
 

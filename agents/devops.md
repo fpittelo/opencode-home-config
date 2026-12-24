@@ -135,30 +135,7 @@ retired MADR-0016 server intentionally had no delete capability.
 
 ## Standard CI/CD Architecture (`.github/workflows/ci.yml`)
 
-Every Home repository maintains a standard GitHub Actions CI pipeline with zero-tolerance
-thresholds. The pipeline varies by language:
-
-### Rust Projects (e.g., Kratos core)
-
-```mermaid
-flowchart LR
-    LINT["1. Lint & Format\n(cargo fmt --check, cargo clippy -- -D warnings)"] --> TEST["2. Automated Tests\n(cargo test)"]
-    TEST --> SEC["3. Security Scan\n(gitleaks, cargo audit, cargo deny)"]
-    SEC --> BUILD["4. Docker Container Build\n(Multi-stage distroless, GHCR push)"]
-```
-
-### Python Projects (e.g., MCP tool servers, coach, etc.)
-
-```mermaid
-flowchart LR
-    LINT["1. Lint & Format\n(ruff, black, isort, mypy --strict)"] --> TEST["2. Automated Tests\n(pytest -W error --cov=.)"]
-    TEST --> SEC["3. Security Scan\n(gitleaks, pip-audit --strict)"]
-    SEC --> BUILD["4. Docker Container Build\n(Multi-stage, GHCR push)"]
-```
-
-### Mixed-Language Repos (e.g., Kratos)
-
-Run both pipelines in parallel, one for Rust core (`/core/`), one for Python MCP servers (`/mcp-servers/`).
+Every Home repository maintains a standard GitHub Actions CI pipeline with zero-tolerance thresholds — Rust, Python and mixed-language blueprints: **see `home-governance` §8 — SSOT.**
 
 - **Zero-Tolerance Quality Gate:** Any warning or failure in any step strictly fails the pipeline.
 - **CVE & Secret Gates (MADR-0008, #194):** implement `@cyber-security` guardrails as CI gates; own dependency-audit (CVE) and gitleaks gates; report gate coverage to `@code-reviewer`.
@@ -168,39 +145,7 @@ Run both pipelines in parallel, one for Rust core (`/core/`), one for Python MCP
 
 ### Read-Only CI Inspection (`gh run`)
 
-Use direct read-only `gh run list` / `gh run view` reads for CI evidence; `gh api *` stays root-denied. Keep reads bounded with explicit fields, `--limit`, and a jq projection that retains run identity, workflow, status/conclusion, and failing-job/step evidence; `gh run view`/`watch` do not support fine-grained PATs (no `checks:read` permission). Sanitized logs never alone prove zero warnings or exact-SHA Deep Validation.
-
-```bash
-gh run list --repo <owner>/<repo> --limit <N> \
-  --json databaseId,workflowName,status,conclusion,headSha,displayTitle \
-  --jq '.[] | "\(.databaseId)\t\(.workflowName)\t\(.status)/\(.conclusion)\t\(.headSha)\t\(.displayTitle)"'
-
-gh run view <run-id> --repo <owner>/<repo> \
-  --json databaseId,workflowName,headSha,status,conclusion,jobs \
-  --jq '{id:.databaseId,workflow:.workflowName,sha:.headSha,status:.status,conclusion:.conclusion,jobs:[.jobs[]|{name:.name,status:.status,conclusion:.conclusion,failedSteps:[.steps[]|select(.conclusion=="failure")|{name:.name,conclusion:.conclusion}]}]}'
-```
-
----
-
-## Release Workflow (Trunk+Tag — MADR-0017)
-
-```mermaid
-sequenceDiagram
-    autonumber
-    participant Ops as @devops
-    participant GH as GitHub Actions / MCP
-    participant Arch as @architect
-    actor User as @fpittelo
-    participant SM as @scrum-master
-
-    Note over Ops, GH: Release (one @fpittelo approval per release — Rule 5)
-    Arch->>User: Solicit the release approval (one per release)
-    User-->>GH: Comment "Approved" (sprint marker / release issue)
-    Ops->>GH: Create Git Tag vX.Y.Z on main & push
-    Ops->>GH: Publish GitHub Release via gh release create (MADR-0020)
-    Ops->>SM: Signal Release completion for Board Hygiene
-    SM->>SM: Execute Board Hygiene routine
-```
+**CI triage:** `@devops` uses `gh run list`/`gh run view` (read-only) and holds the CI-write carve-out (`gh workflow *`, `gh run cancel*`, `gh run rerun*`); `gh api *` stays root-denied. Bounded recipes and evidence rules: **see `github-scrum-board` §5 — SSOT.**
 
 ---
 
@@ -217,12 +162,12 @@ If you encounter an unexpected failure with the **GitHub MCP Server**:
 
 | Skill | When to Activate | How It Helps |
 | :--- | :--- | :--- |
-| **`home-governance`** | **Mandatory on CI/CD design and sprint execution.** | Establishes trunk+tag Git lifecycle (MADR-0017), pre-flight checks, and zero-tolerance CI pipeline thresholds. |
-| **`github-scrum-board`** | **During sprint delivery, author handoffs, and board-state transitions.** | Provides the canonical board state machine, author handoff contract, and board-state transition rules (`§2`). |
-| **`release-automation`** | **Mandatory during release tagging & publishing.** | Orchestrates tag-from-trunk releases (MADR-0017), semantic tagging (`vX.Y.Z`), and release notes. |
-| **`docker-expert`** | **Mandatory when creating or modifying Dockerfile, `.dockerignore`, or compose files.** | Provides production Docker patterns: multi-stage builds, non-root user hardening, layer caching, and minimal base images. |
-| **`opentofu-iac`** | **Mandatory when deploying or modifying GCP/Azure IaC templates.** | Provides OpenTofu/Terraform standards, state locking, module layout, and validation pipelines. |
-| **`gcp-docs`** | **Mandatory when deploying or operating GCP workloads and asserting quotas, regional availability, or IAM behavior.** | Provides the docs-grounding discipline and curated docs map for docs.cloud.google.com. |
+| **`home-governance`** | When consulting or updating governance policy (DoD, trunk+tag lifecycle, quality gates, security baseline, ArchiMate). | Establishes trunk+tag Git lifecycle (MADR-0017), pre-flight checks, and zero-tolerance CI pipeline thresholds. |
+| **`github-scrum-board`** | When managing sprint markers, board transitions, PR hygiene, issue templates, DoD closeout, or MCP write fallback. | Provides the canonical board state machine, author handoff contract, and board-state transition rules (`§2`). |
+| **`release-automation`** | Strictly when authoring, modifying, or reviewing a release tag `vX.Y.Z` on `main` or release coordination. | Orchestrates tag-from-trunk releases (MADR-0017), semantic tagging (`vX.Y.Z`), and release notes. |
+| **`docker-expert`** | Strictly when authoring, modifying, or reviewing `Dockerfile`, `.dockerignore`, or compose files. | Provides production Docker patterns: multi-stage builds, non-root user hardening, layer caching, and minimal base images. |
+| **`opentofu-iac`** | Strictly when authoring, modifying, or reviewing GCP/Azure IaC templates. | Provides OpenTofu/Terraform standards, state locking, module layout, and validation pipelines. |
+| **`gcp-docs`** | Strictly when authoring, modifying, or reviewing GCP workloads, quotas, regional availability, or IAM behavior. | Provides the docs-grounding discipline and curated docs map for docs.cloud.google.com. |
 
 ---
 

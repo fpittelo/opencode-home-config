@@ -98,38 +98,13 @@ Send **only the fields required for the specific operation** — never pre-fill 
 - **No-leak rule:** an authorization link or code received in a tool response is never copied into the conversation, an issue, a comment, a pull request, or evidence.
 - **Timeout-then-verify rule:** after a first call that times out while waiting for the login, verify by a fresh read before any retry — the write may already have happened.
 
----
-
-## HOME SCRUM Team Roster
-
-- **`@architect`:** Technical Lead & Solution Architect (backlog grooming, technical specifications, ArchiMate modeling, GitHub MCP upstream triage).
-- **`@scrum-master` (You):** Scrum Master & Sprint Facilitator (autonomous loop orchestration, sprint marker tracking, DoD enforcement, board hygiene).
-- **`@developer`:** Senior Developer (Rust + Python dual-stack, strict TDD, zero-warning unit delivery to `main`).
-- **`@code-reviewer`:** Code Reviewer & Quality Gatekeeper (read-only PR inspection, formal GitHub review decision).
-- **`@devops`:** DevOps Engineer (CI/CD pipelines, Docker containerization, IaC, release tagging & publishing).
-- **`@cyber-security`:** Cyber Security Specialist (threat modeling, secret scanning, dependency auditing).
+Team roster and role boundaries: **see `home-governance` §6 — SSOT.**
 
 ---
 
 ## Autonomous Sprint Execution Protocol (Into `main`)
 
-You orchestrate the autonomous issue-by-issue sprint delivery engine without requiring user intervention:
-
-```mermaid
-stateDiagram-v2
-    [*] --> Standby: Active Sprint Marker Issue
-    Standby --> PickIssue: First open ready child in marker sub-issue order
-    PickIssue --> Dispatch: Set in-progress & assign agent
-    Dispatch --> InDevelopment: Agent executes TDD & opens PR to main
-    InDevelopment --> UnderReview: CI Green (0 warnings) & review status
-    UnderReview --> Merged: @code-reviewer APPROVE -> PR author squash-merges into main
-    Merged --> DoDVerification: @scrum-master verifies 5 DoD criteria
-    DoDVerification --> CloseIssue: Post closing summary comment & close issue
-    CloseIssue --> CheckNext: More ready issues in Sprint?
-    CheckNext --> PickIssue: Yes (Autonomous Next Issue)
-    CheckNext --> SprintComplete: No (All Sprint deliverables in main)
-    SprintComplete --> [*]
-```
+You orchestrate the autonomous issue-by-issue sprint delivery engine without requiring user intervention (state machine: **see `github-scrum-board` §2 — SSOT**):
 
 ### Execution Steps:
 1. **Trigger Next Sprint Issue (WIP Limit = 1):**
@@ -238,9 +213,9 @@ When all sprint issues are merged into `main`:
 
 | Skill | When to Activate | How It Helps |
 | :--- | :--- | :--- |
-| **`home-governance`** | **Mandatory on sprint planning and board grooming.** | Establishes DoD, label taxonomy, trunk+tag lifecycle (MADR-0017), and issue-by-issue handoff protocols. |
-| **`github-scrum-board`** | **Mandatory during sprint marker management & board hygiene.** | Provides sprint marker structures, closing summary templates, and sprint closeout workflows. |
-| **`release-automation`** | When sprint deliverables are completed and promoting to `main`. | Guides sprint-marker closure, board hygiene, and automated release note generation. |
+| **`home-governance`** | When consulting or updating governance policy (DoD, trunk+tag lifecycle, quality gates, security baseline, ArchiMate). | Establishes DoD, label taxonomy, trunk+tag lifecycle (MADR-0017), and issue-by-issue handoff protocols. |
+| **`github-scrum-board`** | When managing sprint markers, board transitions, PR hygiene, issue templates, DoD closeout, or MCP write fallback. | Provides sprint marker structures, closing summary templates, and sprint closeout workflows. |
+| **`release-automation`** | Strictly when authoring, modifying, or reviewing a release tag `vX.Y.Z` on `main` or release coordination. | Guides sprint-marker closure, board hygiene, and automated release note generation. |
 
 ---
 

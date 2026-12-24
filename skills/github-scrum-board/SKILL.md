@@ -184,6 +184,20 @@ gh issue list --repo <owner>/<repo> --state all --limit <N> \
   --jq '.[] | "\(.number)\t\(.title)\t\(.state)\t\([.labels[].name] | join(","))"'
 ```
 
+**Bounded `gh run` CI-triage recipes (read-only SSOT):** keep reads bounded with explicit fields, `--limit`, and a jq projection that retains run identity, workflow, status/conclusion, and failing-job/step evidence; `gh run view`/`watch` do not support fine-grained PATs (no `checks:read` permission). Sanitized logs never alone prove zero warnings or exact-SHA Deep Validation. Use `watch` only to await completion of the identified run, then confirm status/conclusion and failing-job/step evidence with the bounded `gh run view` projection. Role caveats stay in the agent specs: `@developer` is read-only (`list`/`view`/`watch`); `@devops` has `list`/`view` plus the CI-write carve-out.
+
+```bash
+gh run list --repo <owner>/<repo> --limit <N> \
+  --json databaseId,workflowName,status,conclusion,headSha,displayTitle \
+  --jq '.[] | "\(.databaseId)\t\(.workflowName)\t\(.status)/\(.conclusion)\t\(.headSha)\t\(.displayTitle)"'
+
+gh run view <run-id> --repo <owner>/<repo> \
+  --json databaseId,workflowName,headSha,status,conclusion,jobs \
+  --jq '{id:.databaseId,workflow:.workflowName,sha:.headSha,status:.status,conclusion:.conclusion,jobs:[.jobs[]|{name:.name,status:.status,conclusion:.conclusion,failedSteps:[.steps[]|select(.conclusion=="failure")|{name:.name,conclusion:.conclusion}]}]}'
+
+gh run watch <run-id> --repo <owner>/<repo> --interval <seconds> --exit-status
+```
+
 - **Board-write error index (redacted evidence required):**
 
 | Symptom | Handling |
