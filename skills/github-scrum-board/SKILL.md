@@ -64,6 +64,8 @@ This table is the **canonical operational transition contract**; `home-governanc
 
 The five-state taxonomy gains **no new status**: a merged issue awaiting asynchronous Deep Validation (or any other outstanding DoD evidence) **remains `status::review`** until `@scrum-master` closes it out.
 
+**Native `Resolves` auto-close is not a transition (#654):** GitHub's automatic close on merge is state plumbing — neither a board transition nor a closeout; the standard first closeout step is `@scrum-master`'s state-only reopen with labels unchanged and native planning status restored to `In review` (see §5).
+
 **Rework is a continuation, not a new dispatch (#550, MADR-0013 clarification):** after a formal `REQUEST_CHANGES` the issue keeps the sprint's single **WIP=1** slot — `@scrum-master` dispatches no replacement child and no issue returns to `status::ready`. The author returns `status::in-progress` → `status::review` only when the PR still targets `main` **and** required CI is green on the **current head**, and requests re-review; the squash merge then requires a genuine formal `APPROVE` covering that current head.
 
 ### Deterministic Dispatch Order
@@ -148,7 +150,7 @@ Once a squash merge into `main` is complete, **`@scrum-master`** — and only `@
 **Status:** Completed and verified. Issue closed.
 ```
 
-**Native `Resolves` auto-close correction:** a PR merge whose native `Resolves` linkage auto-closes the issue **before** DoD verification is **not a valid closeout**. Reopen the issue with a **state-only** write, preserve its existing labels unchanged, restore the native planning status to **In review**, and wait for all five DoD criteria before `@scrum-master` applies `status::done` and closes the issue.
+**Native `Resolves` auto-close — standard first closeout step:** the native `Resolves #<n>` linkage (§4) is load-bearing for traceability, so the issue auto-close is **expected on every merged PR**; it closes the issue (state closed, planning status `Done`, labels untouched) **before** DoD verification and **is not a valid closeout**. `@scrum-master`'s standard first post-merge step is a **state-only** reopen with labels untouched and restore of the native planning status to **In review**; the issue then parks at `status::review` — it does **not** consume the WIP slot and does **not** pause dispatch (only a red trunk DV does, MADR-0028). `state_reason: completed` is written **only** at the `@scrum-master` closeout after all five DoD criteria and the closing summary exist, when `@scrum-master` applies `status::done` and closes the issue.
 
 ### Automated Closeout Signal (#481)
 

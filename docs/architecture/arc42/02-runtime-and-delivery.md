@@ -25,11 +25,12 @@ sequenceDiagram
     DEV->>GH: label → status::review (PR targets main, required CI green)
     CR->>GH: inspect diff, verify ACs, record formal decision only (as @devfpittelo)
     DEV->>GH: squash-merge PR into main after APPROVE + green CI (label stays status::review)
+    SM->>GH: reopen auto-closed issue (state-only), restore planning status In review
     SM->>GH: verify 5-point DoD incl. exact-SHA DV, post closing summary, label → status::done, close issue
     SM->>SM: trigger next Ready story (WIP limit 1, only if trunk DV is not red)
 ```
 
-**Postconditions:** issue closed with full traceability (squash SHA, PR, CI run, review links); `main` advanced by exactly one squash commit. The PR author never sets `status::done`; `@scrum-master` is the sole closeout owner (canonical transition table: `github-scrum-board` §2).
+**Postconditions:** issue closed with full traceability (squash SHA, PR, CI run, review links); `main` advanced by exactly one squash commit. The PR author never sets `status::done`; `@scrum-master` is the sole closeout owner (canonical transition table: `github-scrum-board` §2). Because `Resolves #N` makes GitHub auto-close the issue at merge, `@scrum-master`'s standard first closeout step is a state-only reopen (labels unchanged, planning status restored to `In review`) before DoD verification (`github-scrum-board` §5).
 
 **Asynchronous Deep Validation (MADR-0028):** a merged issue awaiting DV evidence remains `status::review`; the next issue may dispatch while the predecessor awaits DV **only if trunk DV is not red**. A red trunk DV pauses all new dispatches (fail-closed) until green. No issue is set to `status::done` or closed until all five DoD criteria, including exact-SHA DV and the closing summary, exist.
 
