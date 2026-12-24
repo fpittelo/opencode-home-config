@@ -42,7 +42,7 @@ opencode-home-config/
 │   ├── probes/               # Operator-run probes (never wired into CI)
 │   ├── run.sh
 │   └── run-config-gate.sh
-├── skills/                   # Personal Skills (24)
+├── skills/                   # Personal Skills (23)
 │   ├── arc42-documentation/
 │   ├── coach/
 │   ├── docker-expert/
@@ -52,7 +52,6 @@ opencode-home-config/
 │   ├── harness-engineering/
 │   ├── herdr/
 │   ├── home-governance/
-│   ├── kis-yagni/
 │   ├── madr-adr/
 │   ├── mermaid-diagrams/
 │   ├── openrouter-agent-migration/

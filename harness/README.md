@@ -267,7 +267,7 @@ The split is machine-pinned by `harness/config-validation/test_config_gate_tiers
 | 1 | `opencode.jsonc` parses as JSONC | gate 1 | — |
 | 2 | `bash -n install.sh`, `bash -n install-github-mcp.sh` and `bash -n freshen.sh` | gate 2 | — |
 | 3 | Agent files present (7) | gate 3 | — |
-| 4 | Skill directories present (25) | gate 4 | — |
+| 4 | Skill directories present (23) | gate 4 | — |
 | 5 | Native links validator | gate 5 — `check_links.py .` | — |
 | 6 | Native MADR schema validator | gate 6 — `check_madr.py .` | — |
 | 7 | Mermaid syntax validator (rejects semicolons in sequence-diagram messages) | gate 7 — `check_mermaid.py --syntax .` | — |

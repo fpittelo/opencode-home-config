@@ -2277,7 +2277,12 @@ class CoachDoctrineSsotTest(unittest.TestCase):
     def test_agent_wrapper_delegates_and_drops_duplicated_doctrine(self) -> None:
         body = self.body_of(self.read(COACH_AGENT))
         self.assertIn('skill({ id: "coach" })', body)
-        self.assertIn("kis-yagni", body)
+        self.assertNotIn("kis-yagni", body)
+        self.assertRegex(
+            body,
+            r"KIS & YAGNI[^\n]*`home-governance`[^\n]*§9",
+            "coach body must retain the inline KIS & YAGNI invariant referencing home-governance §9",
+        )
         for heading in (
             "Mandatory Core Coaching Principles",
             "Weekly Rhythm Blueprint",
