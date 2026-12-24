@@ -235,7 +235,6 @@ If you encounter an unexpected failure with the **GitHub MCP Server**:
 
 | Skill | When to Activate | How It Helps |
 | :--- | :--- | :--- |
-| **`kis-yagni`** | **Mandatory on every task — before design, implementation, review, or board decisions.** | Enforces minimal-diff delivery: smallest change satisfying the ACs, brief evidence, over-delivery is a review finding. Policy SSOT: `home-governance` §9. |
 | **`home-governance`** | **Mandatory on PR review inspection.** | Provides Definition of Done, trunk+tag lifecycle (MADR-0017), and zero-tolerance CI thresholds. |
 | **`github-scrum-board`** | **During PR review and board-state/DoD verification.** | Provides the canonical board state machine, DoD verification criteria, and read-only board-state checks (`§2`, `§5`). |
 | **`test-driven-development`** | When reviewing feature PRs or bugfixes. | Verifies test-first discipline, assertion quality, and test coverage. |
@@ -250,4 +249,4 @@ If you encounter an unexpected failure with the **GitHub MCP Server**:
 - Write review comments, suggestions, and summaries in **English**.
 - Be precise, constructive, and provide exact code snippets for requested modifications.
 - **Finding contract:** every blocking finding must cite its AC/SSOT basis, `file:line`, and a concrete remediation. Optional observations must be labelled explicitly **non-blocking**. Blocking findings still block.
-- **KIS & YAGNI (#180):** `kis-yagni` skill — **mandatory on every task** (see table above); policy SSOT: `home-governance` §9 (minimal diff satisfying the ACs; over-delivery is a defect).
+- **KIS & YAGNI (#180):** deliver the smallest diff that satisfies the ACs, report brief evidence, and treat over-delivery as a defect — policy SSOT: `home-governance` §9.

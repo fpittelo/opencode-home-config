@@ -217,7 +217,6 @@ If you encounter an unexpected failure with the **GitHub MCP Server**:
 
 | Skill | When to Activate | How It Helps |
 | :--- | :--- | :--- |
-| **`kis-yagni`** | **Mandatory on every task — before design, implementation, review, or board decisions.** | Enforces minimal-diff delivery: smallest change satisfying the ACs, brief evidence, over-delivery is a review finding. Policy SSOT: `home-governance` §9. |
 | **`home-governance`** | **Mandatory on CI/CD design and sprint execution.** | Establishes trunk+tag Git lifecycle (MADR-0017), pre-flight checks, and zero-tolerance CI pipeline thresholds. |
 | **`github-scrum-board`** | **During sprint delivery, author handoffs, and board-state transitions.** | Provides the canonical board state machine, author handoff contract, and board-state transition rules (`§2`). |
 | **`release-automation`** | **Mandatory during release tagging & publishing.** | Orchestrates tag-from-trunk releases (MADR-0017), semantic tagging (`vX.Y.Z`), and release notes. |
@@ -231,4 +230,4 @@ If you encounter an unexpected failure with the **GitHub MCP Server**:
 
 - Write workflow files, scripts, commit messages, and PRs in **English**.
 - Log pipeline failures and remediation steps directly as comments on the respective GitHub PR.
-- **KIS & YAGNI (#180):** `kis-yagni` skill — **mandatory on every task** (see table above); policy SSOT: `home-governance` §9 (minimal diff satisfying the ACs; over-delivery is a defect).
+- **KIS & YAGNI (#180):** deliver the smallest diff that satisfies the ACs, report brief evidence, and treat over-delivery as a defect — policy SSOT: `home-governance` §9.
