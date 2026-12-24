@@ -71,3 +71,15 @@ Chosen option: **Option 2 — vendor the nine documentation-type skills, `SKILL.
 - **Positive:** agents gain authoritative OpenRouter API knowledge; zero executable upstream content; the vendored set is machine-verifiable offline and every local edit is caught per push; no new secrets, dependencies, MCP servers or permission changes.
 - **Negative:** nine upstream skills are unavailable by design; bumps are manual and require a content review. A future upstream edit could trip gitleaks on placeholder keys — handled at bump time, never by allowlisting.
 - **Mitigations:** the Tier A vendor-integrity gate (gate 19) plus the Tier B drift suite pin the inventory and the hashes; the untrusted-content rule keeps vendored text from ever acting as instructions; the excluded skills stay absent rather than quarantined, so no discovered skills path can activate them.
+
+## Addendum (2026-12-24) — prune seven non-stack vendored skills from the vendored set (#649)
+
+**Decision class:** dated annotation to the accepted decision above — no new MADR and no `decision-log.md` entry; the accepted text, title and Availability paragraph above are untouched.
+
+**Context.** Of the nine vendored OpenRouter skills, only `openrouter-models` and `openrouter-benchmarks` serve HOME's Rust + Python portfolio; the other seven document a TypeScript SDK, migration, analytics schema, speech-to-text, text-to-speech, image generation and video generation — none of which HOME uses. Keeping them is unnecessary inventory under KIS/YAGNI (#180), and they were removed by Sprint 72 Story #649 (`@cyber-security` MADR-0008 APPROVE with the Gate 19 `ROW_RE` safeguard verified).
+
+**Decision.** The `"Vendored set (exactly nine files…)"` count above is superseded **from nine files to two**:
+
+- **Retained (byte-identical at commit `a110aad6072364da5e8017efc7a7873262164b11`):** `openrouter-models` (SHA-256 `e3d0b75557c7d021326e17e7b8bbfb3dc410b0024e117bb0d531a8c024023ece`) and `openrouter-benchmarks` (SHA-256 `6bfc172fe75e95c9b2f9df0510d61f5913663e123f70ae4d94e351a9401940fd`).
+- **Pruned (non-stack / YAGNI):** `openrouter-typescript-sdk`, `openrouter-agent-migration`, `openrouter-analytics-schema`, `openrouter-stt`, `openrouter-tts`, `openrouter-images`, `openrouter-video` — recorded with rationale in `docs/vendor/openrouter-skills.md` under `Pruned skills (non-stack / YAGNI)`.
+- **Unchanged:** the pinned commit, the nine excluded skills and their rationale, the Availability paragraph (Story 2.4 / MADR-0044 scope), the untrusted-content rule, and Tier A gate 19 (`check_vendor_integrity.py`) — its `ROW_RE` matches only the two live `Vendored files` rows, so pruned names never trip the integrity gate.

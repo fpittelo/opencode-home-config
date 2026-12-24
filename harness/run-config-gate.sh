@@ -63,10 +63,10 @@ for agent in architect coach code-reviewer cyber-security developer devops scrum
   test -f "agents/${agent}.md" || fail "missing agents/${agent}.md"
 done
 echo "PASS run-config-gate: agent files present"
-# gate 4 all 23 skill directories exist: 14 HOME-authored + 9 vendored
-# OpenRouter skills (#502). The list is pinned to the on-disk set by the Tier B
-# suite test_skill_inventory.py, so adding a skill cannot silently drift here.
-for skill in arc42-documentation coach docker-expert fastmcp-builder gcp-docs github-scrum-board harness-engineering herdr home-governance madr-adr mermaid-diagrams openrouter-agent-migration openrouter-analytics-schema openrouter-benchmarks openrouter-images openrouter-models openrouter-stt openrouter-tts openrouter-typescript-sdk openrouter-video opentofu-iac release-automation test-driven-development; do
+# gate 4 all 16 skill directories exist: 14 HOME-authored + 2 vendored
+# OpenRouter skills (#502, #649). The list is pinned to the on-disk set by the
+# Tier B suite test_skill_inventory.py, so adding a skill cannot silently drift here.
+for skill in arc42-documentation coach docker-expert fastmcp-builder gcp-docs github-scrum-board harness-engineering herdr home-governance madr-adr mermaid-diagrams openrouter-benchmarks openrouter-models opentofu-iac release-automation test-driven-development; do
   test -f "skills/${skill}/SKILL.md" || fail "missing skills/${skill}/SKILL.md"
 done
 echo "PASS run-config-gate: skill directories present"
