@@ -1,8 +1,8 @@
 # MADR-0045: Blocked-prerequisite parallel-dispatch exception to sprint-scoped WIP=1
 
-- **Status:** proposed
+- **Status:** accepted
 - **Date:** 2026-12-24
-- **Deciders:** @architect (author), @scrum-master (grooming consensus), @developer (grooming consensus), @fpittelo (Product Owner — exact-text acceptance pending)
+- **Deciders:** @architect (author), @scrum-master (grooming consensus), @developer (grooming consensus), @fpittelo (Product Owner — exact-text acceptance conveyed 2026-12-25 with the Sprint 73 release approval)
 
 ## Context
 
