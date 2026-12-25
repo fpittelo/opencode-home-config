@@ -118,3 +118,20 @@ Unchanged (out of scope): `@scrum-master` on `glm-5.3-flash` (the #304 remediati
 **Reasoning effort pin (2026-12-19):** the model-level reasoning effort of the four roster models is pinned to each model's OpenRouter-recommended default via `options.reasoning.effort` in `provider.openrouter.models`: `mistralai/mistral-5-flash` → `high`, `deepseek/deepseek-v4.1-flash-1214` → `high`, `z-ai/glm-5.3-flash` → `max`, `google/gemini-3.8-flash` → `medium` (read-only OpenRouter catalog `reasoning.default_effort`, queried 2026-12-19). No per-agent `#variant` overrides; the catalog variants remain selectable.
 
 **Unchanged (out of scope):** every agent's `temperature`, permissions and prompt bodies, root `model`/`small_model`/`default_agent` (Gemini 3.8 Flash), provider settings and API-key references, and the separate EPFL-AI provider model `deepseek-ai/DeepSeek-V4.1-Flash-1017` (MADR-0034).
+
+## Addendum (2026-12-25)
+
+**Price/performance roster rebalance supersedes the remaining assignment row and the root defaults (#673, PO-approved 2026-12-25).** The accepted decision text and prior addenda are unaltered. Affected assignments:
+
+| Target | Before (live until #673) | After (2026-12-25) |
+| :--- | :--- | :--- |
+| `@scrum-master` | `z-ai/glm-5.3-flash` | `deepseek/deepseek-v4.1-flash-1214` |
+| Root `model` / `small_model` | `google/gemini-3.8-flash` | `deepseek/deepseek-v4.1-flash-1214` |
+
+**Bounded escalation model added:** `minimax/minimax-m4` is added to the OpenRouter `provider.models` catalog as the bounded escalation model for `@developer` (one-shot strong-tier session for a single issue after a reasoning-bound circuit-breaker trip — per-issue, never a standing assignment; `@developer` stays on `deepseek/deepseek-v4.1-flash-1214`). Its reasoning effort is pinned to the supported non-`max` effort `high`; read-only OpenRouter catalog evidence (queried 2026-12-25, no billed inference): canonical `minimax/minimax-m4-20261203`, `expiration_date: null`, 1,048,576 context, `supported_efforts` `max`/`xhigh`/`high`/`medium`/`low` with `default_effort: max` (reasoning mandatory), 3 endpoints (Modal, Fireworks, MiniMax) all status 0 with 100% 30m/5m/1d uptime. `moonshotai/kimi-k3.1-pro` is recorded as the alternative in the decision log only and is not added to the catalog.
+
+**Model-list change (atomic with the assignments):** `google/gemini-3.8-flash` is orphan-pruned from the OpenRouter `provider.models` map after confirming no surviving assignment remains (root `model`/`small_model` moved to `deepseek/deepseek-v4.1-flash-1214` in the same change; MADR-0025 orphan-prune precedent). `z-ai/glm-5.3-flash` is retained in the catalog as the designated rollback entry for `@scrum-master`, with a comment noting the retention (no agent assignment remains on it).
+
+**Unchanged (out of scope):** `@architect`, `@code-reviewer` and `@cyber-security` stay on `mistralai/mistral-5-flash`; `@developer`, `@devops` and `@coach` stay on `deepseek/deepseek-v4.1-flash-1214`; every agent's `temperature`, permissions and prompt bodies (except the `@developer` Markdown-body escalation clause, #673 AC5); `default_agent`, provider settings, API-key references and the separate EPFL-AI provider models (MADR-0034).
+
+**Supersession:** the `@scrum-master` assignment row of this MADR and the MADR-0021 `@scrum-master` remediation lever are superseded (index-annotated; MADR-0021 and this MADR keep `Status: accepted`). Root `model`/`small_model` are no longer `google/gemini-3.8-flash`; the prior addenda's `google/gemini-3.8-flash` → `medium` reasoning-effort pin no longer applies (entry pruned). The change is recorded in [`decision-log.md`](decision-log.md) under #673; the supersession annotation lives in the index row of [`README.md`](README.md).

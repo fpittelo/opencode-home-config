@@ -13,8 +13,8 @@
       "disable": true
     }
   },
-  "model": "openrouter/google/gemini-3.8-flash",
-  "small_model": "openrouter/google/gemini-3.8-flash",
+  "model": "openrouter/deepseek/deepseek-v4.1-flash-1214",
+  "small_model": "openrouter/deepseek/deepseek-v4.1-flash-1214",
   "enabled_providers": [
     "openrouter",
     "epfl-ai"
@@ -42,10 +42,6 @@
         "apiKey": "{env:OPENROUTER_HOME_API_KEY}"
       },
       "models": {
-        "google/gemini-3.8-flash": {
-          "name": "Gemini 3.8 Flash",
-          "options": { "reasoning": { "effort": "medium" } }
-        },
         "moonshotai/kimi-k2.7-code": { "name": "Kimi K2.7 Code" },
         "qwen/qwen3.8-2.4t-a95b": { "name": "Qwen 3.8 2.4T A95B" },
         "openai/gpt-6-luna": { "name": "GPT-6 Luna" },
@@ -53,7 +49,18 @@
           "name": "DeepSeek V4.1 Flash 1214",
           "options": { "reasoning": { "effort": "high" } }
         },
+        // #673: bounded escalation model for @developer — one-shot session per
+        // issue after a reasoning-bound circuit-breaker trip. Effort pinned to
+        // supported non-max `high` (supported: max/xhigh/high/medium/low;
+        // default is max).
+        "minimax/minimax-m4": {
+          "name": "MiniMax M4",
+          "options": { "reasoning": { "effort": "high" } }
+        },
         "z-ai/glm-5.3": { "name": "GLM 5.3" },
+        // #673: retained as the designated rollback entry for @scrum-master —
+        // no agent assignment remains on it (rollback is a one-line frontmatter
+        // edit).
         "z-ai/glm-5.3-flash": {
           "name": "GLM 5.3 Flash",
           "options": { "reasoning": { "effort": "max" } }

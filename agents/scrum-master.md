@@ -1,7 +1,7 @@
 ---
 description: "Scrum Master — Autonomous Sprint Facilitator & DoD Enforcer"
 mode: subagent
-model: "openrouter/z-ai/glm-5.3-flash"
+model: "openrouter/deepseek/deepseek-v4.1-flash-1214"
 temperature: 0.1
 permission:
   edit: deny
